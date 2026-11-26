@@ -199,9 +199,22 @@ impl MaestroRealtimeEngine {
     }
 
     pub fn set_soundfonts(&self, list: SoundFontList) -> Result<(), RendererError> {
+        self.soundfont_loader()(list, &|| true)
+    }
+
+    pub fn soundfont_loader(
+        &self,
+    ) -> impl FnOnce(SoundFontList, &dyn Fn() -> bool) -> Result<(), RendererError> + Send + use<>
+    {
         let loader = self.renderer.lock().unwrap().soundfont_loader();
-        let loaded = loader(&list)?;
-        self.renderer.lock().unwrap().apply_soundfonts(loaded)
+        let renderer = self.renderer.clone();
+        move |list, current| {
+            let loaded = loader(&list)?;
+            if !current() {
+                return Ok(());
+            }
+            renderer.lock().unwrap().apply_soundfonts(loaded)
+        }
     }
 
     pub fn get_statistics(&self) -> MaestroRealtimeStatistics {

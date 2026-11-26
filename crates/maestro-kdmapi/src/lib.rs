@@ -7,7 +7,9 @@ use std::{ffi::c_void, sync::atomic::Ordering};
 use crate::config::MaestroKdmapiConfig;
 use crate::state::get_state;
 use maestro_core::{
+    ipc::{STATE_LIVE, STATE_OFF, STATE_STARTING},
     realtime::{MaestroRealtimeEngine, RealtimeEngineOptions},
+    soundfont::SoundFontList,
     system_cfg::{ConfigComponent, MaestroConfigManager},
 };
 
@@ -73,6 +75,23 @@ fn reload_engine(config: &MaestroKdmapiConfig) -> bool {
     }
 }
 
+fn load_soundfonts(engine: &MaestroRealtimeEngine, list: SoundFontList) {
+    let state = get_state();
+    let deb_cnt_curr = state.deb_counter.fetch_add(1, Ordering::SeqCst) + 1;
+    state.ipc_state.store(STATE_STARTING, Ordering::Relaxed);
+    let load = engine.soundfont_loader();
+    std::thread::spawn(move || {
+        let state = get_state();
+        let current = || state.deb_counter.load(Ordering::SeqCst) == deb_cnt_curr;
+        if let Err(err) = load(list, &current) {
+            log_error(err);
+        }
+        if current() {
+            state.ipc_state.store(STATE_LIVE, Ordering::Relaxed);
+        }
+    });
+}
+
 fn start_engine(config: &MaestroKdmapiConfig) -> bool {
     let config_manager = MaestroConfigManager::default();
     let sflist = match config_manager.get_soundfont_list(&config.sflist) {
@@ -91,9 +110,7 @@ fn start_engine(config: &MaestroKdmapiConfig) -> bool {
         }
     };
 
-    if let Err(err) = engine.set_soundfonts(sflist) {
-        log_error(err);
-    }
+    load_soundfonts(&engine, sflist);
 
     let state = get_state();
     *state.statistics.lock().unwrap() = Some(engine.get_statistics());
@@ -118,6 +135,8 @@ fn stop_engine() {
     // Not freed here, start_engine keeps the last two so a racing send stays valid
     state.sender.store(std::ptr::null_mut(), Ordering::Release);
     *state.statistics.lock().unwrap() = None;
+    state.deb_counter.fetch_add(1, Ordering::SeqCst);
+    state.ipc_state.store(STATE_OFF, Ordering::Relaxed);
 }
 
 pub(crate) fn send_long(data: &[u8]) -> bool {

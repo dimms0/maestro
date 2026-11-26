@@ -170,9 +170,7 @@ fn reload_soundfonts(cfg_manager: &MaestroConfigManager, config: &MaestroKdmapiC
     match cfg_manager.get_soundfont_list(&config.sflist) {
         Ok(sflist) => {
             log_info("Soundfont list changed; reloading");
-            if let Err(err) = engine.set_soundfonts(sflist) {
-                log_error(err);
-            }
+            crate::load_soundfonts(engine, sflist);
         }
         Err(err) => log_error(err),
     }

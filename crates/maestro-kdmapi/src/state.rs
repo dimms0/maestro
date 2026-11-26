@@ -1,7 +1,10 @@
-use std::sync::{Mutex, OnceLock, atomic::AtomicPtr};
+use std::sync::{
+    Arc, Mutex, OnceLock,
+    atomic::{AtomicPtr, AtomicU32},
+};
 
 use maestro_core::{
-    ipc::{PublishOptions, SharedStats, process_name, publish},
+    ipc::{PublishOptions, STATE_OFF, SharedStats, process_name, publish},
     realtime::{MaestroRealtimeEngine, RealtimeEventSender},
     system_cfg::ConfigComponent,
 };
@@ -13,6 +16,8 @@ pub struct State {
     pub sender: AtomicPtr<RealtimeEventSender>,
     pub senders: Mutex<[Option<Box<RealtimeEventSender>>; 2]>,
     pub statistics: SharedStats,
+    pub ipc_state: Arc<AtomicU32>,
+    pub deb_counter: AtomicU32,
     pub watcher: Mutex<Option<WatcherHandle>>,
 }
 
@@ -24,12 +29,14 @@ pub(super) fn get_state() -> &'static State {
     static GLOBAL_STATE: OnceLock<State> = OnceLock::new();
     GLOBAL_STATE.get_or_init(|| {
         let statistics = SharedStats::default();
+        let ipc_state = Arc::new(AtomicU32::new(STATE_OFF));
 
         if let Err(err) = publish(
             &format!("KDMAPI — {}", process_name()),
             statistics.clone(),
             &ConfigComponent::KDMAPI,
             PublishOptions {
+                state: Some(ipc_state.clone()),
                 on_reset: Some(Box::new(|| crate::ResetKDMAPIStream())),
                 ..Default::default()
             },
@@ -42,6 +49,8 @@ pub(super) fn get_state() -> &'static State {
             sender: AtomicPtr::new(std::ptr::null_mut()),
             senders: Mutex::default(),
             statistics,
+            ipc_state,
+            deb_counter: AtomicU32::new(0),
             watcher: Mutex::new(None),
         }
     })

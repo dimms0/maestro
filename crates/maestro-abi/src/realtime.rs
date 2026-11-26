@@ -1,4 +1,4 @@
-use std::sync::atomic::{AtomicPtr, Ordering};
+use std::sync::atomic::{AtomicPtr, AtomicU32, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::sync::{Arc, Mutex, RwLock};
 use std::thread::JoinHandle;
@@ -39,6 +39,7 @@ pub struct Shared {
     // The previous one is kept, so a send racing a restart never reaches a freed sender
     senders: Mutex<[Option<Box<RealtimeEventSender>>; 2]>,
     pub config: Mutex<ApiConfig>,
+    deb_counter: AtomicU32,
     callbacks: Callbacks,
 }
 
@@ -87,10 +88,11 @@ impl Realtime {
             sender: AtomicPtr::default(),
             senders: Mutex::default(),
             config: Mutex::new(config.clone()),
+            deb_counter: AtomicU32::new(0),
             callbacks: app.callbacks,
         });
         stats::register(Arc::downgrade(&shared), app.name.as_deref());
-        shared.start(&manager, &config)?;
+        shared.start(&config)?;
 
         let (tx, rx) = channel();
         let watchers = [(
@@ -153,7 +155,7 @@ impl Shared {
         self as *const Self as usize
     }
 
-    fn start(&self, manager: &MaestroConfigManager, config: &ApiConfig) -> Result<(), Failure> {
+    fn start(self: &Arc<Self>, config: &ApiConfig) -> Result<(), Failure> {
         let engine =
             MaestroRealtimeEngine::new(config.engine_options(self.ports)).map_err(|e| {
                 Failure::new(
@@ -161,7 +163,7 @@ impl Shared {
                     format!("The engine could not start: {e}"),
                 )
             })?;
-        self.load_soundfonts(manager, &engine, &config.sflist);
+        self.load_soundfonts(&engine, &config.sflist);
 
         let sender = Box::new(engine.get_event_sender());
         let live = Live {
@@ -180,38 +182,46 @@ impl Shared {
     fn stop(&self) {
         self.sender.store(std::ptr::null_mut(), Ordering::Release);
         let live = self.engine.write().unwrap().take();
+        self.deb_counter.fetch_add(1, Ordering::SeqCst);
+        stats::set_loading(self.id(), false);
         if live.is_some() {
             drop(live);
             stats::set(self.id(), None);
         }
     }
 
-    fn load_soundfonts(
-        &self,
-        manager: &MaestroConfigManager,
-        engine: &MaestroRealtimeEngine,
-        sflist: &str,
-    ) {
-        let result = manager
-            .get_soundfont_list(sflist)
-            .map_err(|e| e.to_string())
-            .and_then(|list| engine.set_soundfonts(list).map_err(|e| e.to_string()));
-        if let Err(e) = result {
-            self.callbacks.log(
-                MAESTRO_LOG_ERROR,
-                &format!("The SoundFonts could not be loaded: {e}"),
-            );
-        }
+    fn load_soundfonts(self: &Arc<Self>, engine: &MaestroRealtimeEngine, sflist: &str) {
+        let deb_cnt_curr = self.deb_counter.fetch_add(1, Ordering::SeqCst) + 1;
+        stats::set_loading(self.id(), true);
+        let load = engine.soundfont_loader();
+        let (shared, sflist) = (self.clone(), sflist.to_string());
+
+        std::thread::spawn(move || {
+            let current = || shared.deb_counter.load(Ordering::SeqCst) == deb_cnt_curr;
+            let result = MaestroConfigManager::default()
+                .get_soundfont_list(&sflist)
+                .map_err(|e| e.to_string())
+                .and_then(|list| load(list, &current).map_err(|e| e.to_string()));
+            if let Err(e) = result {
+                shared.callbacks.log(
+                    MAESTRO_LOG_ERROR,
+                    &format!("The SoundFonts could not be loaded: {e}"),
+                );
+            }
+            if current() {
+                stats::set_loading(shared.id(), false);
+            }
+        });
     }
 
-    fn reload_soundfonts(&self, manager: &MaestroConfigManager) {
+    fn reload_soundfonts(self: &Arc<Self>) {
         let sflist = self.config.lock().unwrap().sflist.clone();
         if let Some(live) = self.engine.read().unwrap().as_ref() {
-            self.load_soundfonts(manager, &live.engine, &sflist);
+            self.load_soundfonts(&live.engine, &sflist);
         }
     }
 
-    fn reload(&self, manager: &MaestroConfigManager) {
+    fn reload(self: &Arc<Self>, manager: &MaestroConfigManager) {
         let new = match profile::load_app(manager, &self.app_id) {
             Ok(config) => config,
             Err(e) => {
@@ -236,7 +246,7 @@ impl Shared {
         }
 
         if !running {
-            match self.start(manager, &new) {
+            match self.start(&new) {
                 Ok(()) => self.callbacks.notify(MAESTRO_NOTIFY_ENGINE_STARTED),
                 Err(e) => self.callbacks.log(MAESTRO_LOG_ERROR, &e.to_string()),
             }
@@ -246,7 +256,7 @@ impl Shared {
         let mut rebuilt = false;
         if !old.same_engine(&new) && !self.reload_in_place(&new) {
             self.stop();
-            if let Err(e) = self.start(manager, &new) {
+            if let Err(e) = self.start(&new) {
                 self.callbacks.log(MAESTRO_LOG_ERROR, &e.to_string());
                 self.callbacks.notify(MAESTRO_NOTIFY_ENGINE_STOPPED);
                 return;
@@ -254,7 +264,7 @@ impl Shared {
             rebuilt = true;
         }
         if !rebuilt && old.sflist != new.sflist {
-            self.reload_soundfonts(manager);
+            self.reload_soundfonts();
         }
         if old != new {
             self.callbacks.notify(MAESTRO_NOTIFY_SETTINGS_CHANGED);
@@ -316,7 +326,7 @@ fn control_loop(shared: Arc<Shared>, rx: Receiver<Event>) {
         match debounce(&rx, event) {
             Event::Shutdown => return,
             Event::Config => shared.reload(&manager),
-            Event::Soundfonts => shared.reload_soundfonts(&manager),
+            Event::Soundfonts => shared.reload_soundfonts(),
         }
     }
 }
