@@ -13,6 +13,7 @@ import {
     MaestroIcon,
 } from "../../widgets.slint";
 import { SoundfontEditorState } from "../../globals.slint";
+import { GmInstruments } from "modals.slint";
 
 // The SoundFonts of the selected sub-list, in playback order.
 //
@@ -74,6 +75,7 @@ export component SoundFontTable inherits MaestroCard {
         ScrollView {
             if (SoundfontEditorState.current_soundfonts.length == 0): Rectangle {
                 height: 100px;
+
                 LabelText {
                     text: "Sub-list is empty. Add SoundFonts by dropping or using the button above.";
                     overflow: elide;
@@ -178,41 +180,34 @@ export component SoundFontTable inherits MaestroCard {
                                 }
                             }
 
-                            // Format badge + filename; hover the filename to
-                            // reveal the full path, scrolled into view and back.
-                            VerticalLayout {
-                                alignment: center;
+                            HorizontalLayout {
                                 horizontal-stretch: 1;
+                                spacing: 8px;
+                                cross-axis-alignment: center;
 
-                                HorizontalLayout {
-                                    spacing: 8px;
-                                    cross-axis-alignment: center;
+                                MaestroSfTypeBadge {
+                                    sf_type: sf.sf_type;
+                                }
 
-                                    MaestroSfTypeBadge {
-                                        sf_type: sf.sf_type;
-                                    }
+                                VerticalLayout {
+                                    horizontal-stretch: 1;
+                                    alignment: center;
+                                    spacing: 2px;
 
                                     MaestroMarqueeText {
-                                        horizontal-stretch: 1;
                                         text: sf.filename;
                                         hover_text: sf.path;
                                     }
-                                }
-                            }
 
-                            VerticalLayout {
-                                spacing: 2px;
-                                alignment: center;
-                                horizontal-stretch: 0;
-
-                                LabelText {
-                                    text: "Bank" + (sf.preset == -1 ? " off." : "") + ": " + sf.bank;
-                                    horizontal-alignment: center;
-                                }
-
-                                LabelText {
-                                    text: "Preset: " + (sf.preset == -1 ? "All" : sf.preset + 1);
-                                    horizontal-alignment: center;
+                                    LabelText {
+                                        text: sf.preset == -1
+                                            ? "All presets" + (sf.bank != 0 ? " - Bank Offset +" + sf.bank : "")
+                                            : sf.bank == 128 ? "Bank 128 - Drum kit " + (sf.preset + 1)
+                                            : sf.bank == 0 ? "Bank 0 - Preset " + GmInstruments.names[sf.preset]
+                                            : "Bank " + sf.bank + " - Preset " + (sf.preset + 1);
+                                        font-size: 10px;
+                                        overflow: elide;
+                                    }
                                 }
                             }
 
