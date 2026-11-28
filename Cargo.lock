@@ -3202,7 +3202,7 @@ dependencies = [
 [[package]]
 name = "kestrel"
 version = "1.4.0"
-source = "git+https://github.com/mbms0/kestrel-midi?rev=c77d9b0#c77d9b04227d94bdfe7c6ddb74e22dd034cd6159"
+source = "git+https://github.com/mbms0/kestrel-midi?rev=265309c#265309cda02b7360d6879b0343a8b03e383463b3"
 dependencies = [
  "anyhow",
  "bytemuck",

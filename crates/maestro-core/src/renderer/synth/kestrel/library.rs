@@ -5,6 +5,7 @@ use kestrel::{
     Bank,
     gpu::{GpuShared, GpuSynth},
     phase::PhaseBank,
+    session::Placement,
 };
 
 use crate::{
@@ -32,15 +33,38 @@ pub(crate) struct KestrelBank {
 
 type BankKey = (Vec<KestrelFont>, KestrelConfig, u32);
 
-fn place(bank: &mut Bank, font: &KestrelFont) -> anyhow::Result<()> {
+fn placement(font: &KestrelFont) -> Placement {
+    let bank = font.bank;
     match font.program {
-        None => bank.offset_banks(font.bank),
+        None => Placement::Offset(bank),
+        // An SFZ is a single preset, which goes wherever the entry says
         Some(program) if SoundFontType::from_path(&font.path) == SoundFontType::Sfz => {
-            bank.remap_to(font.bank, program)?
+            Placement::MoveTo { bank, program }
         }
-        Some(program) => bank.retain_presets(Some(font.bank), Some(program))?,
+        Some(program) => Placement::Only { bank, program },
     }
-    Ok(())
+}
+
+// Each file is loaded once, however many layers use it
+fn load_stack(fonts: &[KestrelFont], cfg: &kestrel::Config) -> anyhow::Result<Bank> {
+    let mut files = Vec::new();
+    let layers: Vec<_> = fonts
+        .iter()
+        .map(|font| {
+            let file = files.iter().position(|&f| f == &font.path);
+            let file = file.unwrap_or_else(|| {
+                files.push(&font.path);
+                files.len() - 1
+            });
+            (file, placement(font))
+        })
+        .collect();
+    let loaded = files
+        .into_iter()
+        .map(|path| kestrel::load_bank(path, cfg))
+        .collect::<anyhow::Result<_>>()?;
+
+    kestrel::session::stack_placed(loaded, &layers, cfg)
 }
 
 pub(super) fn bank_settings(c: &KestrelConfig) -> KestrelConfig {
@@ -92,18 +116,8 @@ impl KestrelLib {
             return Ok(bank);
         }
 
-        let soundfont_err = |e: anyhow::Error| RendererError::SoundFont(format!("{e:#}"));
-        let mut layers = fonts.iter().map(|font| -> anyhow::Result<Bank> {
-            let mut bank = kestrel::load_bank(&font.path, cfg)?;
-            place(&mut bank, font)?;
-            Ok(bank)
-        });
-        let first = layers
-            .next()
-            .ok_or_else(|| RendererError::SoundFont("No SoundFont given".to_string()))?
-            .map_err(soundfont_err)?;
-        let bank = kestrel::session::stack(first, fonts.len() - 1, layers, None, cfg)
-            .map_err(soundfont_err)?;
+        let bank = load_stack(fonts, cfg)
+            .map_err(|e| RendererError::SoundFont(format!("{e:#}")))?;
 
         let init_err = |e: anyhow::Error| {
             RendererError::SynthInit(format!(
