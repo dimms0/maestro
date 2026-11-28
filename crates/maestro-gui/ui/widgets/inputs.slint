@@ -1,3 +1,4 @@
+import { ScrollView } from "std-widgets.slint";
 import { Theme } from "../theme.slint";
 import { SlintComboItem } from "../structs.slint";
 import { MaestroSfTypeBadge } from "controls.slint";
@@ -327,11 +328,13 @@ export component MaestroComboBox inherits Rectangle {
         }
     }
 
+    property <int> visible_rows: Math.min(root.row_count, 8);
+
     popup := PopupWindow {
         x: 0;
         y: root.height + 4px;
         width: Math.max(root.width, Math.min(root.max_popup_width, content.preferred-width));
-        height: root.row_count * root.row_height + 8px;
+        height: root.visible_rows * root.row_height + 8px;
         close-policy: PopupClosePolicy.close-on-click-outside;
 
         Rectangle {
@@ -340,32 +343,39 @@ export component MaestroComboBox inherits Rectangle {
             border-width: 1px;
             border-color: Theme.border_color;
 
-            content := VerticalLayout {
-                padding: 4px;
-
-                if (root.use_items): VerticalLayout {
-                    for item[i] in root.items: ComboRow {
-                        height: root.row_height;
-                        text: item.text;
-                        badge_a: item.badge_a;
-                        badge_b: item.badge_b;
-                        badge_c: item.badge_c;
-                        current: item.text == root.display_text;
-                        clicked => {
-                            root.selected(item.text, i);
-                            popup.close();
-                        }
-                    }
+            ScrollView {
+                init => {
+                    self.content-y = -Math.max(0, Math.min(root.current_index, root.row_count - root.visible_rows))
+                        * root.row_height;
                 }
 
-                if (!root.use_items): VerticalLayout {
-                    for label[i] in root.model: ComboRow {
-                        height: root.row_height;
-                        text: label;
-                        current: label == root.display_text;
-                        clicked => {
-                            root.selected(label, i);
-                            popup.close();
+                content := VerticalLayout {
+                    padding: 4px;
+
+                    if (root.use_items): VerticalLayout {
+                        for item[i] in root.items: ComboRow {
+                            height: root.row_height;
+                            text: item.text;
+                            badge_a: item.badge_a;
+                            badge_b: item.badge_b;
+                            badge_c: item.badge_c;
+                            current: item.text == root.display_text;
+                            clicked => {
+                                root.selected(item.text, i);
+                                popup.close();
+                            }
+                        }
+                    }
+
+                    if (!root.use_items): VerticalLayout {
+                        for label[i] in root.model: ComboRow {
+                            height: root.row_height;
+                            text: label;
+                            current: label == root.display_text;
+                            clicked => {
+                                root.selected(label, i);
+                                popup.close();
+                            }
                         }
                     }
                 }
@@ -515,11 +525,21 @@ export component MaestroSpinBox inherits Rectangle {
     }
 }
 
-// One half of a MaestroMidiModeBox: a clickable panel that highlights while it
-// is the selected mode. Extra controls belonging to a mode go in as children,
-// so they sit inside the panel that owns them.
-component ModePanel inherits Rectangle {
+// The outer box of a mode picker, holding its MaestroModePanels.
+export component MaestroModeFrame inherits Rectangle {
+    border-radius: 8px;
+    border-width: 1px;
+    border-color: Theme.border_color;
+    background: Theme.bg_input;
+    clip: true;
+}
+
+// One mode of a mode picker: a clickable panel that highlights while it is the
+// selected mode. Extra controls belonging to a mode go in as children, so they
+// sit inside the panel that owns them.
+export component MaestroModePanel inherits Rectangle {
     in property <bool> selected;
+    in property <bool> enabled: true;
     in property <string> title;
     in property <string> description;
 
@@ -534,6 +554,7 @@ component ModePanel inherits Rectangle {
     // Declared before the content so the controls placed inside a panel (the
     // port spin box) still receive their own clicks.
     touch := TouchArea {
+        enabled: root.enabled;
         clicked => { root.clicked(); }
     }
 
@@ -596,7 +617,7 @@ component ModePanel inherits Rectangle {
 // This is purely a different front end over the two settings the card used to
 // edit separately (`num_ports` and `midi2_enabled`); it reports them through
 // `mode_selected` and `ports_edited` exactly as the checkbox and spin box did.
-export component MaestroMidiModeBox inherits Rectangle {
+export component MaestroMidiModeBox inherits MaestroModeFrame {
     in property <bool> midi2_enabled;
     in property <float> num_ports;
     in property <float> min_ports: 1;
@@ -613,13 +634,8 @@ export component MaestroMidiModeBox inherits Rectangle {
 
     min-width: 320px;
     height: Math.max(midi1.preferred-height, midi2.preferred-height) + 2px;
-    border-radius: 8px;
-    border-width: 1px;
-    border-color: Theme.border_color;
-    background: Theme.bg_input;
-    clip: true;
 
-    midi1 := ModePanel {
+    midi1 := MaestroModePanel {
         x: 1px;
         y: 1px;
         width: root.half_width - 1px;
@@ -662,7 +678,7 @@ export component MaestroMidiModeBox inherits Rectangle {
         background: Theme.border_color;
     }
 
-    midi2 := ModePanel {
+    midi2 := MaestroModePanel {
         x: root.half_width + 1px;
         y: 1px;
         width: root.width - root.half_width - 2px;

@@ -20,7 +20,7 @@ use crate::{
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct KestrelFont {
     pub path: PathBuf,
-    pub bank: Option<u16>,
+    pub bank: u16,
     pub program: Option<u16>,
 }
 
@@ -31,6 +31,17 @@ pub(crate) struct KestrelBank {
 }
 
 type BankKey = (Vec<KestrelFont>, KestrelConfig, u32);
+
+fn place(bank: &mut Bank, font: &KestrelFont) -> anyhow::Result<()> {
+    match font.program {
+        None => bank.offset_banks(font.bank),
+        Some(program) if SoundFontType::from_path(&font.path) == SoundFontType::Sfz => {
+            bank.remap_to(font.bank, program)?
+        }
+        Some(program) => bank.retain_presets(Some(font.bank), Some(program))?,
+    }
+    Ok(())
+}
 
 pub(super) fn bank_settings(c: &KestrelConfig) -> KestrelConfig {
     KestrelConfig {
@@ -84,9 +95,7 @@ impl KestrelLib {
         let soundfont_err = |e: anyhow::Error| RendererError::SoundFont(format!("{e:#}"));
         let mut layers = fonts.iter().map(|font| -> anyhow::Result<Bank> {
             let mut bank = kestrel::load_bank(&font.path, cfg)?;
-            if font.bank.is_some() || font.program.is_some() {
-                bank.retain_presets(font.bank, font.program)?;
-            }
+            place(&mut bank, font)?;
             Ok(bank)
         });
         let first = layers
@@ -144,13 +153,10 @@ impl SynthLibrary for KestrelLib {
             )));
         }
 
-        // The fonts are only loaded once a port knows its whole stack. An entry
-        // pinned to a bank/program keeps only those presets; the default bank 0
-        // with no preset pins nothing.
-        let pinned = soundfont.bank > 0 || soundfont.preset >= 0;
+        // The fonts are only loaded once a port knows its whole stack
         let font = KestrelFont {
             path: soundfont.path.clone(),
-            bank: pinned.then(|| soundfont.bank.max(0) as u16),
+            bank: soundfont.bank.max(0) as u16,
             program: (soundfont.preset >= 0).then_some(soundfont.preset as u16),
         };
 
