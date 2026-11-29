@@ -27,6 +27,8 @@ pub struct BufferedRenderer {
     receive: Receiver<Vec<f32>>,
     return_tx: Sender<Vec<f32>>,
     remainder: Vec<f32>,
+    // How much of `remainder` was already handed out
+    remainder_offset: usize,
     killed: Arc<AtomicBool>,
     thread_handle: Option<JoinHandle<()>>,
 
@@ -134,6 +136,7 @@ impl BufferedRenderer {
             receive: rx,
             return_tx,
             remainder: Vec::new(),
+            remainder_offset: 0,
             thread_handle: Some(thread_handle),
             killed,
             samples,
@@ -154,45 +157,33 @@ impl BufferedRenderer {
             handle.thread().unpark();
         }
 
-        // Read from current remainder
-        if !self.remainder.is_empty() {
-            let len = dest.len().min(self.remainder.len());
-            for r in self.remainder.drain(0..len) {
-                dest[i] = r;
-                i += 1;
-            }
-            if self.remainder.is_empty() {
-                let old_vec = std::mem::take(&mut self.remainder);
-                let _ = self.return_tx.try_send(old_vec);
-            }
-        }
-
         let deadline = Instant::now()
             + Duration::from_nanos(dest.len() as u64 * 1_000_000_000 / self.samples_per_sec);
 
-        // Read from output queue, leave the remainder if there is any
+        // Whatever is left of the last block goes first, then the output queue
         while i < dest.len() {
-            let mut buf = match self.receive.recv_deadline(deadline) {
-                Ok(b) => b,
-                Err(_) => {
-                    // only what was handed out counts as requested, or the
-                    // render thread would stay behind by the shortfall for good
-                    self.samples
-                        .fetch_add((dest.len() - i) as i64, Ordering::SeqCst);
-                    break;
+            if self.remainder.is_empty() {
+                match self.receive.recv_deadline(deadline) {
+                    Ok(buf) => self.remainder = buf,
+                    Err(_) => {
+                        // only what was handed out counts as requested, or the
+                        // render thread would stay behind by the shortfall for good
+                        self.samples
+                            .fetch_add((dest.len() - i) as i64, Ordering::SeqCst);
+                        break;
+                    }
                 }
-            };
-
-            let len = (dest.len() - i).min(buf.len());
-            for r in buf.drain(0..len) {
-                dest[i] = r;
-                i += 1;
             }
 
-            if buf.is_empty() {
-                let _ = self.return_tx.try_send(buf);
-            } else {
-                self.remainder = buf;
+            let rest = &self.remainder[self.remainder_offset..];
+            let len = (dest.len() - i).min(rest.len());
+            dest[i..i + len].copy_from_slice(&rest[..len]);
+            i += len;
+            self.remainder_offset += len;
+
+            if self.remainder_offset == self.remainder.len() {
+                let _ = self.return_tx.try_send(std::mem::take(&mut self.remainder));
+                self.remainder_offset = 0;
             }
         }
     }
