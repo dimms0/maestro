@@ -451,6 +451,8 @@ fn build_threadpool(threads: usize) -> Result<Option<Arc<rayon::ThreadPool>>, Re
         .then(|| {
             rayon::ThreadPoolBuilder::new()
                 .num_threads(threads)
+                // the synths render on these threads too, decaying tails would hit denormals
+                .start_handler(|_| fundsp::denormal::prevent_denormals())
                 .build()
                 .map(Arc::new)
         })

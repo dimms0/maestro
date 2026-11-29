@@ -76,6 +76,7 @@ impl BufferedRenderer {
             thread::Builder::new()
                 .name("buffered_rendering".to_string())
                 .spawn(move || {
+                    fundsp::denormal::prevent_denormals();
                     if let Some(priority) = priority {
                         priority.promote();
                     }
