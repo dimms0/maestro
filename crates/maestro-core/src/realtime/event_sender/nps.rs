@@ -17,7 +17,7 @@ use crate::realtime::{MaestroRealtimeStatistics, host_time};
 //
 // Reworked for Maestro
 
-const STATS_WINDOW_MILLISECONDS: u64 = 10;
+const STATS_WINDOW_MILLISECONDS: u64 = 100;
 const BURST_NANOS: u64 = 25_000_000;
 const FRAC_BITS: u32 = 8;
 

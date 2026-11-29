@@ -90,8 +90,9 @@ impl BufferedRenderer {
                                 > max_request_samples.load(Ordering::SeqCst) + target_len as i64
                         };
                         while ahead() && !killed.load(Ordering::SeqCst) {
-                            // woken by the next callback, just a safety net
-                            thread::park_timeout(Duration::from_secs_f32(audio_div));
+                            // woken by the next callback or by drop, an unpark
+                            // that lands before the park is not lost
+                            thread::park();
                             slept = Instant::now();
                         }
 
