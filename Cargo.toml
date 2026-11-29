@@ -20,4 +20,6 @@ categories = ["multimedia::audio"]
 
 [profile.release]
 opt-level = 3
-codegen-units = 16
+codegen-units = 1
+lto = "fat"
+strip = "symbols"
