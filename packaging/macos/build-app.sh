@@ -28,9 +28,9 @@ if [ -z "$FLUIDSYNTH_PREFIX" ]; then
     echo "error: fluidsynth not found; install it with 'brew install fluidsynth'" >&2
     exit 1
 fi
-FLUIDSYNTH_DYLIB=$(find "$FLUIDSYNTH_PREFIX/lib" -name 'libfluidsynth.*.dylib' ! -name '*.3.dylib' | sort | tail -1)
-if [ -z "$FLUIDSYNTH_DYLIB" ]; then
-    echo "error: could not find libfluidsynth under $FLUIDSYNTH_PREFIX/lib" >&2
+FLUIDSYNTH_DYLIB="$FLUIDSYNTH_PREFIX/lib/libfluidsynth.3.dylib"
+if [ ! -f "$FLUIDSYNTH_DYLIB" ]; then
+    echo "error: could not find $FLUIDSYNTH_DYLIB" >&2
     exit 1
 fi
 command -v dylibbundler >/dev/null || {
