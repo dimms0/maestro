@@ -10,7 +10,9 @@ mod kdmapi;
 mod libraries;
 pub mod service;
 
-use crate::{MainWindow, SlintIntegrationItem, SlintLibraryItem, SystemIntegrationState, errors};
+use crate::{
+    MainWindow, SlintIntegrationItem, SlintLibraryItem, SystemIntegrationState, config, errors,
+};
 
 const TITLE: &str = "System Integration";
 
@@ -144,6 +146,22 @@ pub fn setup(ui: &MainWindow) {
     state.on_set_autostart({
         let weak = weak.clone();
         move |on| run(&weak, move || service::set_autostart(on))
+    });
+
+    state.set_notifications(config::load_global_config().daemon_notifications);
+    state.on_set_notifications({
+        let weak = weak.clone();
+        move |on| {
+            let Some(ui) = weak.upgrade() else {
+                return;
+            };
+            let mut cfg = config::load_global_config();
+            cfg.daemon_notifications = on;
+            match config::save_global_config(&cfg) {
+                Ok(()) => SystemIntegrationState::get(&ui).set_notifications(on),
+                Err(e) => errors::report(TITLE, format!("Failed to save settings: {e}")),
+            }
+        }
     });
 
     state.on_kdmapi_action({

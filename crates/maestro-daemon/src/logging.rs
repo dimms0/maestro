@@ -12,6 +12,7 @@
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use maestro_core::system_cfg::MaestroConfigManager;
 use native_dialog::MessageLevel;
 
 const MODE_DIALOG: u8 = 0;
@@ -21,6 +22,15 @@ static MODE: AtomicU8 = AtomicU8::new(MODE_DIALOG);
 
 pub fn use_notifications() {
     MODE.store(MODE_NOTIFY, Ordering::Relaxed);
+}
+
+pub fn notify(title: &str, body: &str) {
+    let enabled = MaestroConfigManager::default()
+        .get_global_config()
+        .map_or(true, |c| c.daemon_notifications);
+    if enabled {
+        maestro_core::notify::send(title, body);
+    }
 }
 
 #[doc(hidden)]
@@ -34,7 +44,7 @@ pub fn write_log(level: MessageLevel, args: std::fmt::Arguments) {
 
     match (MODE.load(Ordering::Relaxed), level) {
         (MODE_NOTIFY, MessageLevel::Error) => {
-            maestro_core::notify::send("Maestro", &format!("{args}"));
+            notify("Maestro", &format!("{args}"));
         }
         (MODE_NOTIFY, _) => {}
         (_, MessageLevel::Error | MessageLevel::Warning) => {

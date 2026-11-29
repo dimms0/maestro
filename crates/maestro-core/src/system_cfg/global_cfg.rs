@@ -10,6 +10,7 @@ pub struct MaestroGlobalConfig {
     pub start_virtual_device_on_launch: bool,
     pub remember_last_tab: bool,
     pub close_leaves_daemon_running: bool,
+    pub daemon_notifications: bool,
     pub last_tab: String,
     pub last_sflist: String,
 }
@@ -22,6 +23,7 @@ impl Default for MaestroGlobalConfig {
             start_virtual_device_on_launch: true,
             remember_last_tab: false,
             close_leaves_daemon_running: false,
+            daemon_notifications: true,
             last_tab: String::new(),
             last_sflist: String::new(),
         }

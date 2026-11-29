@@ -162,6 +162,7 @@ export component SystemIntegrationView inherits Rectangle {
 
                             VerticalLayout {
                                 spacing: 4px;
+
                                 MaestroSwitch {
                                     text: "Start on login";
                                     checked: SystemIntegrationState.autostart;
@@ -171,6 +172,22 @@ export component SystemIntegrationView inherits Rectangle {
 
                                 LabelText {
                                     text: "Maestro starts automatically when you log in, so its virtual devices are already there when other apps open.";
+                                    font-size: 12px;
+                                    wrap: TextWrap.word-wrap;
+                                }
+                            }
+
+                            VerticalLayout {
+                                spacing: 4px;
+
+                                MaestroSwitch {
+                                    text: "System notifications";
+                                    checked: SystemIntegrationState.notifications;
+                                    toggled(v) => { SystemIntegrationState.set_notifications(v); }
+                                }
+
+                                LabelText {
+                                    text: "Show desktop notifications when Maestro loads, pauses or hits an error.";
                                     font-size: 12px;
                                     wrap: TextWrap.word-wrap;
                                 }
@@ -242,6 +259,46 @@ export component SystemIntegrationView inherits Rectangle {
                             spacing: 20px;
 
                             ItemHeader {
+                                item: SystemIntegrationState.api;
+                            }
+
+                            Rectangle {
+                                vertical-stretch: 1;
+                            }
+
+                            HorizontalLayout {
+                                alignment: end;
+                                spacing: 12px;
+                                cross-axis-alignment: end;
+
+                                if (SystemIntegrationState.api.status == IntegrationStatus.ok): MaestroButton {
+                                    text: "Uninstall";
+                                    danger: true;
+                                    disabled: SystemIntegrationState.busy;
+                                    clicked => { SystemIntegrationState.api_action(InstallAction.uninstall); }
+                                }
+
+                                if (SystemIntegrationState.api.status == IntegrationStatus.missing): MaestroButton {
+                                    text: "Install";
+                                    primary: true;
+                                    disabled: SystemIntegrationState.busy;
+                                    clicked => { SystemIntegrationState.api_action(InstallAction.install); }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                VerticalLayout {
+                    spacing: 16px;
+                    width: Math.min(root.width, 1000px) * 0.45;
+
+                    MaestroCard {
+                        VerticalLayout {
+                            padding: 24px;
+                            spacing: 20px;
+
+                            ItemHeader {
                                 item: SystemIntegrationState.kdmapi;
                             }
 
@@ -274,77 +331,40 @@ export component SystemIntegrationView inherits Rectangle {
                     MaestroCard {
                         VerticalLayout {
                             padding: 24px;
-                            spacing: 20px;
+                            spacing: 12px;
 
-                            ItemHeader {
-                                item: SystemIntegrationState.api;
+                            TitleText {
+                                text: "Audio Libraries";
+                            }
+
+                            for library[idx] in SystemIntegrationState.libraries: LibraryRow {
+                                library: library;
+                                index: idx;
                             }
 
                             Rectangle {
                                 vertical-stretch: 1;
+                                min-height: 20px;
                             }
 
                             HorizontalLayout {
-                                alignment: end;
+                                alignment: space-between;
+                                cross-axis-alignment: center;
                                 spacing: 12px;
-                                cross-axis-alignment: end;
 
-                                if (SystemIntegrationState.api.status == IntegrationStatus.ok): MaestroButton {
-                                    text: "Uninstall";
-                                    danger: true;
-                                    disabled: SystemIntegrationState.busy;
-                                    clicked => { SystemIntegrationState.api_action(InstallAction.uninstall); }
+                                LabelText {
+                                    text: SystemIntegrationState.lib_arch_hint;
+                                    font-size: 12px;
+                                    wrap: word-wrap;
+                                    vertical-alignment: top;
                                 }
 
-                                if (SystemIntegrationState.api.status == IntegrationStatus.missing): MaestroButton {
-                                    text: "Install";
-                                    primary: true;
+                                MaestroButton {
+                                    text: "Open Folder";
                                     disabled: SystemIntegrationState.busy;
-                                    clicked => { SystemIntegrationState.api_action(InstallAction.install); }
+                                    min-width: 110px;
+                                    clicked => { SystemIntegrationState.library_action(-1, LibraryAction.reveal); }
                                 }
-                            }
-                        }
-                    }
-                }
-
-                MaestroCard {
-                    width: Math.min(root.width, 1000px) * 0.45;
-
-                    VerticalLayout {
-                        padding: 24px;
-                        spacing: 12px;
-
-                        TitleText {
-                            text: "Audio Libraries";
-                        }
-
-                        for library[idx] in SystemIntegrationState.libraries: LibraryRow {
-                            library: library;
-                            index: idx;
-                        }
-
-                        Rectangle {
-                            vertical-stretch: 1;
-                            min-height: 20px;
-                        }
-
-                        HorizontalLayout {
-                            alignment: space-between;
-                            cross-axis-alignment: center;
-                            spacing: 12px;
-
-                            LabelText {
-                                text: SystemIntegrationState.lib_arch_hint;
-                                font-size: 12px;
-                                wrap: word-wrap;
-                                vertical-alignment: top;
-                            }
-
-                            MaestroButton {
-                                text: "Open Folder";
-                                disabled: SystemIntegrationState.busy;
-                                min-width: 110px;
-                                clicked => { SystemIntegrationState.library_action(-1, LibraryAction.reveal); }
                             }
                         }
                     }

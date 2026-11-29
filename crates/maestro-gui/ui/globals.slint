@@ -315,6 +315,8 @@ export global SystemIntegrationState {
     // Whether maestrod is set to launch on login (systemd user unit enabled,
     // launchd RunAtLoad, or a registry Run key entry on Windows).
     in-out property <bool> autostart;
+    // Persisted in the global config; the one setting on this tab that is.
+    in-out property <bool> notifications: true;
 
     in-out property <SlintIntegrationItem> driver;
     in-out property <bool> driver_installed: true;
@@ -337,6 +339,7 @@ export global SystemIntegrationState {
     callback refresh();
     callback service_action(ServiceAction);
     callback set_autostart(bool);
+    callback set_notifications(bool);
     callback driver_action(ServiceAction);
     callback kdmapi_action(InstallAction);
     callback api_action(InstallAction);

@@ -11,7 +11,7 @@ use crate::{
     engine::{EngineController, engine_ports},
     error::DaemonError,
     gate::GateMode,
-    log_error, log_info,
+    log_error, log_info, logging,
     platform::{DeviceSpec, MidiBackend, create_backend},
     watcher::{ConfigWatcher, ServiceEvent},
 };
@@ -90,7 +90,7 @@ impl Service {
             self.reminded = false;
             self.engine.stop(GateMode::Idle);
             log_info!("Starting idle; the realtime engine will start on the first MIDI event");
-            notify::send(
+            logging::notify(
                 "Maestro is available",
                 "Maestro is now visible in your apps and will load when activity is detected.",
             );
@@ -124,7 +124,7 @@ impl Service {
                         "Maestro is loaded and running."
                     };
 
-                    notify::send("Maestro is ready", txt);
+                    logging::notify("Maestro is ready", txt);
                 }
                 Err(err) => {
                     log_error!("Failed to start realtime engine: {err}");
@@ -170,7 +170,7 @@ impl Service {
         if !devices_connected {
             log_info!("No MIDI devices connected; unloading the realtime engine");
             self.engine.stop(GateMode::Idle);
-            notify::send(
+            logging::notify(
                 "Maestro has been paused",
                 "No MIDI apps are connected. Playing anything will start Maestro again.",
             );
@@ -184,7 +184,7 @@ impl Service {
                     self.config.custom.idle_timeout_minutes
                 );
                 self.engine.stop(GateMode::Idle);
-                notify::send(
+                logging::notify(
                     "Maestro has been paused due to inactivity",
                     "The soundfonts have been unloaded. Playing anything will start Maestro again.",
                 );
@@ -194,7 +194,7 @@ impl Service {
                 let using = sysinfo::rss_bytes()
                     .map(|rss| format!(" and is using {}", notify::format_bytes(rss)))
                     .unwrap_or_default();
-                notify::send(
+                logging::notify(
                     "Maestro is still running",
                     &format!(
                         "It has been idle for {} minutes{using}.",
