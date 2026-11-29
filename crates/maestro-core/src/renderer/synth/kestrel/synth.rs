@@ -83,7 +83,7 @@ pub(super) fn base_config(c: &KestrelConfig, sample_rate: u32) -> kestrel::Confi
     }
 }
 
-fn engine_config(c: &KestrelConfig, sample_rate: u32) -> kestrel::Config {
+pub(super) fn engine_config(c: &KestrelConfig, sample_rate: u32) -> kestrel::Config {
     let mut cfg = base_config(c, sample_rate);
     if let Some(adapter) = gpu::resolve(c.gpu, &cfg) {
         cfg.gpu_adapter = Some(adapter.name);

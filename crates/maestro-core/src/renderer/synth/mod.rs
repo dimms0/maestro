@@ -1,4 +1,4 @@
-use std::collections::VecDeque;
+use std::{any::Any, collections::VecDeque, sync::Arc};
 
 use crate::{
     error::RendererError,
@@ -21,8 +21,18 @@ pub(super) trait SynthLibrary: Send + Sync {
         config: &SynthConfig,
         soundfont: &SoundFont,
     ) -> Result<SoundFontHandle, RendererError>;
+
     fn free_soundfont_handle(&self, handle: SoundFontHandle);
     fn supported_soundfont_types(&self) -> &'static [SoundFontType];
+
+    fn prepare_soundfonts(
+        &self,
+        _config: &SynthConfig,
+        _sample_rate: u32,
+        _handles: &[SoundFontHandle],
+    ) -> Result<Option<Arc<dyn Any + Send + Sync>>, RendererError> {
+        Ok(None)
+    }
 }
 
 pub(super) trait SynthModule: Send + Sync {

@@ -1,4 +1,4 @@
-use std::{collections::HashMap, sync::Arc, time::Instant};
+use std::{any::Any, collections::HashMap, sync::Arc, time::Instant};
 
 use crate::{
     audio_params::AudioParameters,
@@ -38,7 +38,11 @@ pub use synth::probe::{LibraryStatus, SynthAvailability, probe_libraries};
 
 use rayon::iter::{IndexedParallelIterator, IntoParallelRefMutIterator, ParallelIterator};
 
-pub(crate) struct LoadedSoundFonts(Vec<Vec<SoundFontHandle>>);
+pub(crate) struct LoadedSoundFonts {
+    ports: Vec<Vec<SoundFontHandle>>,
+    // only held so what was prepared outlives the swap
+    _prepared: Vec<Arc<dyn Any + Send + Sync>>,
+}
 
 pub(crate) struct MaestroRenderer {
     library: Arc<dyn SynthLibrary>,
@@ -246,8 +250,12 @@ impl MaestroRenderer {
     pub(crate) fn soundfont_loader(
         &self,
     ) -> impl FnOnce(&SoundFontList) -> Result<LoadedSoundFonts, RendererError> + use<> {
-        let (library, synth, num_ports) =
-            (self.library.clone(), self.config.synth, self.ports.len());
+        let (library, synth, num_ports, sample_rate) = (
+            self.library.clone(),
+            self.config.synth,
+            self.ports.len(),
+            self.audio_params.sample_rate,
+        );
 
         move |list| {
             let load_handles =
@@ -271,6 +279,7 @@ impl MaestroRenderer {
 
             let mut loaded_lists: HashMap<&str, Vec<SoundFontHandle>> = HashMap::new();
             let mut port_handles = Vec::with_capacity(num_ports);
+            let mut prepared = Vec::new();
 
             for i in 0..num_ports {
                 let list_name = list.port_assignments.get(&i).or(list.default_list.as_ref());
@@ -289,7 +298,21 @@ impl MaestroRenderer {
                         .ok_or_else(|| {
                             RendererError::SoundFont(format!("Sub-list '{}' not found", name))
                         })
-                        .and_then(|filtered| load_handles(&filtered));
+                        .and_then(|filtered| load_handles(&filtered))
+                        .and_then(|handles| {
+                            match library.prepare_soundfonts(&synth, sample_rate, &handles) {
+                                Ok(keep) => {
+                                    prepared.extend(keep);
+                                    Ok(handles)
+                                }
+                                Err(err) => {
+                                    for handle in handles {
+                                        library.free_soundfont_handle(handle);
+                                    }
+                                    Err(err)
+                                }
+                            }
+                        });
 
                     match handles {
                         Ok(handles) => loaded_lists.insert(name, handles),
@@ -306,7 +329,10 @@ impl MaestroRenderer {
                 port_handles.push(handles.cloned().unwrap_or_default());
             }
 
-            Ok(LoadedSoundFonts(port_handles))
+            Ok(LoadedSoundFonts {
+                ports: port_handles,
+                _prepared: prepared,
+            })
         }
     }
 
@@ -317,7 +343,7 @@ impl MaestroRenderer {
         let mut replaced = Vec::new();
         let mut res = Ok(());
 
-        for (idx, handles) in loaded.0.into_iter().enumerate() {
+        for (idx, handles) in loaded.ports.into_iter().enumerate() {
             res = self.ports[idx].set_soundfonts(&handles);
             if res.is_err() {
                 break;

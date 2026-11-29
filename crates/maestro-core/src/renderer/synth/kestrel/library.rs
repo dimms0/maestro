@@ -1,3 +1,4 @@
+use std::any::Any;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, RwLock, Weak};
 
@@ -13,7 +14,7 @@ use crate::{
     helpers::Arena,
     renderer::{
         config::{SynthConfig, kestrel::KestrelConfig},
-        synth::{SoundFontHandle, SynthLibrary},
+        synth::{SoundFontHandle, SynthLibrary, kestrel::synth::engine_config},
     },
     soundfont::{SoundFont, SoundFontType},
 };
@@ -183,5 +184,28 @@ impl SynthLibrary for KestrelLib {
 
     fn supported_soundfont_types(&self) -> &'static [SoundFontType] {
         &[SoundFontType::Sf2, SoundFontType::Sfz]
+    }
+
+    fn prepare_soundfonts(
+        &self,
+        config: &SynthConfig,
+        sample_rate: u32,
+        handles: &[SoundFontHandle],
+    ) -> Result<Option<Arc<dyn Any + Send + Sync>>, RendererError> {
+        let SynthConfig::Kestrel(config) = config else {
+            return Ok(None);
+        };
+        let fonts: Vec<_> = handles
+            .iter()
+            .rev()
+            .filter_map(|h| self.get_soundfont(h))
+            .collect();
+        if fonts.is_empty() {
+            return Ok(None);
+        }
+
+        let config = config.clamped();
+        let bank = self.bank(&fonts, &config, &engine_config(&config, sample_rate))?;
+        Ok(Some(bank))
     }
 }
