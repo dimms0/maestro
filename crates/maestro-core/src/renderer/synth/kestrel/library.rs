@@ -21,7 +21,7 @@ use crate::{
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct KestrelFont {
     pub path: PathBuf,
-    pub bank: u16,
+    pub bank: i16,
     pub program: Option<u16>,
 }
 
@@ -34,9 +34,9 @@ pub(crate) struct KestrelBank {
 type BankKey = (Vec<KestrelFont>, KestrelConfig, u32);
 
 fn placement(font: &KestrelFont) -> Placement {
-    let bank = font.bank;
+    let bank = font.bank.max(0) as u16;
     match font.program {
-        None => Placement::Offset(bank),
+        None => Placement::Offset(font.bank),
         // An SFZ is a single preset, which goes wherever the entry says
         Some(program) if SoundFontType::from_path(&font.path) == SoundFontType::Sfz => {
             Placement::MoveTo { bank, program }
@@ -116,8 +116,8 @@ impl KestrelLib {
             return Ok(bank);
         }
 
-        let bank = load_stack(fonts, cfg)
-            .map_err(|e| RendererError::SoundFont(format!("{e:#}")))?;
+        let bank =
+            load_stack(fonts, cfg).map_err(|e| RendererError::SoundFont(format!("{e:#}")))?;
 
         let init_err = |e: anyhow::Error| {
             RendererError::SynthInit(format!(
@@ -170,7 +170,7 @@ impl SynthLibrary for KestrelLib {
         // The fonts are only loaded once a port knows its whole stack
         let font = KestrelFont {
             path: soundfont.path.clone(),
-            bank: soundfont.bank.max(0) as u16,
+            bank: soundfont.bank,
             program: (soundfont.preset >= 0).then_some(soundfont.preset as u16),
         };
 

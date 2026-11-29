@@ -201,7 +201,7 @@ export component SoundFontTable inherits MaestroCard {
 
                                     LabelText {
                                         text: sf.preset == -1
-                                            ? "All presets" + (sf.bank != 0 ? " - Bank Offset +" + sf.bank : "")
+                                            ? "All presets" + (sf.bank != 0 ? " - Bank Offset " + (sf.bank > 0 ? "+" : "") + sf.bank : "")
                                             : sf.bank == 128 ? "Bank 128 - Drum kit " + (sf.preset + 1)
                                             : sf.bank == 0 ? "Bank 0 - Preset " + GmInstruments.names[sf.preset]
                                             : "Bank " + sf.bank + " - Preset " + (sf.preset + 1);

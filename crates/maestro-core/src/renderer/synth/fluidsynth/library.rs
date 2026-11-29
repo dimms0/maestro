@@ -46,6 +46,7 @@ define_lib_wrapper!(FluidSynthSharedLib, {
     fluid_synth_sfunload: unsafe extern "C" fn(*mut c_void, c_int, c_int) -> c_int,
     fluid_synth_set_bank_offset: unsafe extern "C" fn(*mut c_void, c_int, c_int) -> c_int,
 
+    fluid_synth_program_reset: unsafe extern "C" fn(*mut c_void) -> c_int,
     fluid_synth_system_reset: unsafe extern "C" fn(*mut c_void) -> c_int,
     fluid_synth_sysex: unsafe extern "C" fn(
         *mut c_void,
@@ -193,7 +194,7 @@ impl SynthLibrary for FluidSynthLib {
             path,
             // FluidSynth cannot pin a font to a single preset; the closest
             // supported mapping is a bank offset for non-zero banks.
-            bank_offset: soundfont.bank.max(0) as i32,
+            bank_offset: soundfont.bank as i32,
         };
 
         Ok(self.soundfonts.write().unwrap().insert(spec))

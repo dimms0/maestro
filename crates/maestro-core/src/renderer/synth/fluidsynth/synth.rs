@@ -253,7 +253,7 @@ impl SynthModule for FluidSynthSynth {
                 )));
             }
 
-            if spec.bank_offset > 0 {
+            if spec.bank_offset != 0 {
                 unsafe {
                     (self.lib.fns.fluid_synth_set_bank_offset)(self.synth, id, spec.bank_offset)
                 };
@@ -261,6 +261,8 @@ impl SynthModule for FluidSynthSynth {
 
             self.loaded_fonts.push(id);
         }
+
+        unsafe { (self.lib.fns.fluid_synth_program_reset)(self.synth) };
 
         Ok(())
     }

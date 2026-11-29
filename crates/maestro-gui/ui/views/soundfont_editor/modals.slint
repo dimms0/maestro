@@ -239,10 +239,11 @@ export component SoundFontDetailsModal inherits ModalOverlay {
     in property <string> sf_type;
     // True when an existing row is being edited rather than a new font added.
     in property <bool> editing: false;
+    in-out property <int> bank_offset: 0;
     in-out property <int> bank: 0;
     in-out property <int> preset: -1;
 
-    callback confirmed(int, int); // (bank, preset)
+    callback confirmed(int, int); // (bank or bank offset, preset)
 
     // SFZ fonts map onto exactly one bank/preset, so "-1 = all" is not
     // available for them.
@@ -292,11 +293,11 @@ export component SoundFontDetailsModal inherits ModalOverlay {
                     label: "Bank offset (0 = no shift)";
 
                     MaestroSpinBox {
-                        minimum: 0;
+                        minimum: -128;
                         maximum: 128;
-                        value: root.bank;
+                        value: root.bank_offset;
                         enabled: root.preset == -1;
-                        edited(v) => { root.bank = v; }
+                        edited(v) => { root.bank_offset = v; }
                     }
                 }
             }
@@ -368,7 +369,7 @@ export component SoundFontDetailsModal inherits ModalOverlay {
             disabled: root.path == "";
             clicked => {
                 if (root.path != "") {
-                    root.confirmed(root.bank, root.preset);
+                    root.confirmed(root.preset == -1 ? root.bank_offset : root.bank, root.preset);
                     root.dismissed();
                 }
             }
