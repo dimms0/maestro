@@ -7,7 +7,9 @@ use fundsp::prelude::*;
 
 pub(super) struct AudioPostProcessor {
     chain: Net,
-    channels: ChannelCount,
+    channels: usize,
+    input: BufferVec,
+    output: BufferVec,
 }
 
 impl AudioPostProcessor {
@@ -61,22 +63,33 @@ impl AudioPostProcessor {
         chain.set_sample_rate(audio_params.sample_rate as f64);
         chain.allocate();
 
+        let channels = u16::from(audio_params.channels) as usize;
         Ok(Self {
             chain,
-            channels: audio_params.channels,
+            channels,
+            input: BufferVec::new(channels),
+            output: BufferVec::new(channels),
         })
     }
 
     pub fn process(&mut self, buffer: &mut [f32]) {
-        match self.channels {
-            ChannelCount::Mono => {
-                for s in buffer.iter_mut() {
-                    *s = self.chain.filter_mono(*s);
+        let n = self.channels;
+        for block in buffer.chunks_mut(MAX_BUFFER_SIZE * n) {
+            for (i, frame) in block.chunks_exact(n).enumerate() {
+                for (ch, s) in frame.iter().enumerate() {
+                    self.input.set_f32(ch, i, *s);
                 }
             }
-            ChannelCount::Stereo => {
-                for frame in buffer.chunks_mut(2) {
-                    (frame[0], frame[1]) = self.chain.filter_stereo(frame[0], frame[1]);
+
+            self.chain.process(
+                block.len() / n,
+                &self.input.buffer_ref(),
+                &mut self.output.buffer_mut(),
+            );
+
+            for (i, frame) in block.chunks_exact_mut(n).enumerate() {
+                for (ch, s) in frame.iter_mut().enumerate() {
+                    *s = self.output.at_f32(ch, i);
                 }
             }
         }
