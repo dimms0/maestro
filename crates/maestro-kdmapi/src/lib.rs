@@ -7,7 +7,7 @@ use std::{ffi::c_void, sync::atomic::Ordering};
 use crate::config::MaestroKdmapiConfig;
 use crate::state::get_state;
 use maestro_core::{
-    ipc::{STATE_LIVE, STATE_OFF, STATE_STARTING},
+    ipc::{STATE_FAILED, STATE_LIVE, STATE_OFF, STATE_STARTING},
     realtime::{MaestroRealtimeEngine, RealtimeEngineOptions},
     soundfont::SoundFontList,
     system_cfg::{ConfigComponent, MaestroConfigManager},
@@ -83,11 +83,17 @@ fn load_soundfonts(engine: &MaestroRealtimeEngine, list: SoundFontList) {
     std::thread::spawn(move || {
         let state = get_state();
         let current = || state.deb_counter.load(Ordering::SeqCst) == deb_cnt_curr;
-        if let Err(err) = load(list, &current) {
+        let result = load(list, &current);
+        if let Err(err) = &result {
             log_error(err);
         }
         if current() {
-            state.ipc_state.store(STATE_LIVE, Ordering::Relaxed);
+            let code = if result.is_ok() {
+                STATE_LIVE
+            } else {
+                STATE_FAILED
+            };
+            state.ipc_state.store(code, Ordering::Relaxed);
         }
     });
 }
@@ -97,6 +103,7 @@ fn start_engine(config: &MaestroKdmapiConfig) -> bool {
     let sflist = match config_manager.get_soundfont_list(&config.sflist) {
         Ok(s) => s,
         Err(err) => {
+            get_state().ipc_state.store(STATE_FAILED, Ordering::Relaxed);
             log_error(err);
             return false;
         }
@@ -105,6 +112,7 @@ fn start_engine(config: &MaestroKdmapiConfig) -> bool {
     let engine = match MaestroRealtimeEngine::new(engine_options(config)) {
         Ok(e) => e,
         Err(err) => {
+            get_state().ipc_state.store(STATE_FAILED, Ordering::Relaxed);
             log_error(err);
             return false;
         }
@@ -231,6 +239,7 @@ pub extern "C" fn TerminateKDMAPIStream() -> i32 {
     }
 
     if state.realtime.lock().unwrap().is_none() {
+        state.ipc_state.store(STATE_OFF, Ordering::Relaxed);
         return 1;
     }
 

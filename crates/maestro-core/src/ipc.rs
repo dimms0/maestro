@@ -31,6 +31,7 @@ pub const STATE_OFF: u32 = 0;
 pub const STATE_STARTING: u32 = 1;
 pub const STATE_LIVE: u32 = 2;
 pub const STATE_PAUSED: u32 = 3;
+pub const STATE_FAILED: u32 = 4;
 
 #[repr(C)]
 #[derive(Clone, Copy, PartialEq)]

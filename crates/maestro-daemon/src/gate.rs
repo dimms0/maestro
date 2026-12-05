@@ -23,6 +23,7 @@ pub enum GateMode {
     Idle,
     Starting,
     Live,
+    Failed,
 }
 
 impl GateMode {
@@ -32,6 +33,7 @@ impl GateMode {
             Self::Starting => 1,
             Self::Live => 2,
             Self::Idle => 3,
+            Self::Failed => 4,
         }
     }
 }
@@ -294,7 +296,7 @@ impl MidiGate {
 
         match slow.mode {
             GateMode::Off => return,
-            GateMode::Idle => {
+            GateMode::Idle | GateMode::Failed => {
                 if !slow.wake_sent {
                     slow.wake_sent = true;
                     // An unbounded std channel never blocks on send, so doing
@@ -321,7 +323,8 @@ impl MidiGate {
         let old = {
             let mut slow = self.slow.lock().unwrap_or_else(|e| e.into_inner());
             slow.mode = mode;
-            if mode == GateMode::Off {
+            // Failed also clears wake_sent, so only fresh MIDI asks for a retry
+            if matches!(mode, GateMode::Off | GateMode::Failed) {
                 slow.clear();
             }
             self.state.store(mode.code(), Ordering::Relaxed);
@@ -381,7 +384,7 @@ impl MidiGate {
 
     pub fn wants_start(&self) -> bool {
         let slow = self.slow.lock().unwrap_or_else(|e| e.into_inner());
-        slow.mode == GateMode::Idle && slow.wake_sent
+        matches!(slow.mode, GateMode::Idle | GateMode::Failed) && slow.wake_sent
     }
 
     // Returns and clears "MIDI arrived since the last call"
@@ -581,6 +584,24 @@ mod tests {
         gate.demote(GateMode::Off);
         assert!(gate.drain_buffer().is_empty());
         assert!(!gate.wants_start());
+    }
+
+    #[test]
+    fn a_failed_gate_waits_for_fresh_midi_before_asking_again() {
+        let (gate, rx) = idle_gate();
+        gate.session().short(0, 0x90_40_7F, 0);
+        assert!(gate.wants_start());
+        assert_eq!(rx.try_recv(), Ok(ServiceEvent::WakeEngine));
+
+        gate.demote(GateMode::Starting);
+        gate.demote(GateMode::Failed);
+        assert!(!gate.wants_start());
+        assert!(gate.drain_buffer().is_empty());
+
+        gate.session().short(0, 0x90_40_7F, 0);
+        assert!(gate.wants_start());
+        assert_eq!(rx.try_recv(), Ok(ServiceEvent::WakeEngine));
+        assert_eq!(gate.drain_buffer(), vec![Decoded::Short(0, 0x90_40_7F)]);
     }
 
     #[test]

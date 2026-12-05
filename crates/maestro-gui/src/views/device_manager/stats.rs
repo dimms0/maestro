@@ -8,7 +8,8 @@ use std::{
 };
 
 use maestro_core::ipc::{
-    MaestroStats, STATE_LIVE, STATE_OFF, STATE_PAUSED, STATE_STARTING, StatsSubscriber,
+    MaestroStats, STATE_FAILED, STATE_LIVE, STATE_OFF, STATE_PAUSED, STATE_STARTING,
+    StatsSubscriber,
 };
 use maestro_core::{notify::format_bytes, system_cfg::ConfigComponent};
 use slint::{ComponentHandle, Global, Model, ModelRc, VecModel};
@@ -145,6 +146,7 @@ fn state_text(state: u32) -> &'static str {
         STATE_STARTING => "Loading soundfonts…",
         STATE_LIVE => "Ready",
         STATE_PAUSED => "Paused after a quiet spell",
+        STATE_FAILED => "Failed to start, check the audio device and SoundFonts",
         _ => "No engine loaded",
     }
 }

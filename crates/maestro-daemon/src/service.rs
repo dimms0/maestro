@@ -11,7 +11,7 @@ use crate::{
     engine::{EngineController, engine_ports},
     error::DaemonError,
     gate::GateMode,
-    log_error, log_info, logging,
+    log_error, log_info, log_warn, logging,
     platform::{DeviceSpec, MidiBackend, create_backend},
     watcher::{ConfigWatcher, ServiceEvent},
 };
@@ -20,6 +20,8 @@ const DEBOUNCE: Duration = Duration::from_millis(300);
 const ACTIVITY_TICK: Duration = Duration::from_secs(5);
 const IDLE_PARK: Duration = Duration::from_secs(60 * 60);
 const IDLE_REMINDER: Duration = Duration::from_secs(30 * 60);
+// Least time between failed engine starts, so a broken device is not hammered
+const START_RETRY: Duration = Duration::from_secs(5);
 
 pub struct Service {
     cfg_manager: MaestroConfigManager,
@@ -29,6 +31,7 @@ pub struct Service {
     backend: Option<Box<dyn MidiBackend>>,
     last_activity: Instant,
     reminded: bool,
+    failed_at: Option<Instant>,
     rx: Receiver<ServiceEvent>,
     tx: Sender<ServiceEvent>,
     _watcher: Option<ConfigWatcher>,
@@ -59,6 +62,7 @@ impl Service {
             backend: None,
             last_activity: Instant::now(),
             reminded: false,
+            failed_at: None,
             rx,
             tx,
             _watcher: None,
@@ -115,26 +119,42 @@ impl Service {
         self.last_activity = Instant::now();
         self.reminded = false;
 
-        match self.load_soundfonts() {
-            Ok(sf) => match self.engine.start(&self.config, sf) {
-                Ok(()) => {
-                    let txt = if self.config.custom.idle_timeout_minutes > 0 {
-                        "Maestro detected activity and is now loaded and running."
-                    } else {
-                        "Maestro is loaded and running."
-                    };
+        let result = self
+            .load_soundfonts()
+            .map_err(|err| format!("Failed to load soundfont list: {err}"))
+            .and_then(|sf| {
+                self.engine
+                    .start(&self.config, sf)
+                    .map_err(|err| format!("Failed to start realtime engine: {err}"))
+            });
+        match result {
+            Ok(()) => {
+                self.failed_at = None;
+                let txt = if self.config.custom.idle_timeout_minutes > 0 {
+                    "Maestro detected activity and is now loaded and running."
+                } else {
+                    "Maestro is loaded and running."
+                };
 
-                    logging::notify("Maestro is ready", txt);
-                }
-                Err(err) => {
-                    log_error!("Failed to start realtime engine: {err}");
-                }
-            },
+                logging::notify("Maestro is ready", txt);
+            }
             Err(err) => {
-                log_error!("Failed to load soundfont list: {err}");
-                self.engine.stop(GateMode::Off);
+                self.engine.stop(GateMode::Failed);
+                // One notification per failure streak, retries only reach the log
+                if self.failed_at.is_none() {
+                    log_error!("{err}. Playing anything retries.");
+                } else {
+                    log_warn!("Retry: {err}");
+                }
+                self.failed_at = Some(Instant::now());
             }
         }
+    }
+
+    fn retry_wait(&self) -> Option<Duration> {
+        self.failed_at
+            .map(|at| (at + START_RETRY).saturating_duration_since(Instant::now()))
+            .filter(|wait| !wait.is_zero())
     }
 
     fn idle_timeout(&self) -> Option<Duration> {
@@ -144,7 +164,7 @@ impl Service {
 
     fn next_wait(&self) -> Duration {
         if !self.engine.is_running() {
-            return IDLE_PARK;
+            return self.retry_wait().unwrap_or(IDLE_PARK);
         }
         let deadline = self.idle_timeout().unwrap_or(IDLE_REMINDER);
         (self.last_activity + deadline)
@@ -154,7 +174,7 @@ impl Service {
 
     fn service_idle_state(&mut self) {
         if !self.engine.is_running() {
-            if self.engine.gate().wants_start() {
+            if self.retry_wait().is_none() && self.engine.gate().wants_start() {
                 log_info!("MIDI arrived while paused; restarting the realtime engine");
                 self.start_engine();
             }

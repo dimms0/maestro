@@ -2,7 +2,10 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, Weak};
 
 use maestro_core::{
-    ipc::{PublishOptions, STATE_LIVE, STATE_OFF, STATE_STARTING, SharedStats, process_name, publish},
+    ipc::{
+        PublishOptions, STATE_FAILED, STATE_LIVE, STATE_OFF, STATE_STARTING, SharedStats,
+        process_name, publish,
+    },
     realtime::MaestroRealtimeStatistics,
     system_cfg::ConfigComponent,
 };
@@ -13,6 +16,7 @@ struct Publisher {
     shared: SharedStats,
     live: Mutex<Vec<(usize, MaestroRealtimeStatistics)>>,
     loading: Mutex<Vec<usize>>,
+    failed: Mutex<Vec<usize>>,
     state: Arc<AtomicU32>,
     instances: Mutex<Vec<Weak<Shared>>>,
 }
@@ -41,6 +45,7 @@ fn init(name: &str) -> &'static Publisher {
             shared,
             live: Mutex::new(Vec::new()),
             loading: Mutex::new(Vec::new()),
+            failed: Mutex::new(Vec::new()),
             state,
             instances: Mutex::new(Vec::new()),
         }
@@ -59,19 +64,30 @@ pub fn set(id: usize, stats: Option<MaestroRealtimeStatistics>) {
 
 pub fn set_loading(id: usize, loading: bool) {
     let publisher = publisher();
-    let mut ids = publisher.loading.lock().unwrap();
+    flag(&publisher.loading, id, loading);
+    publisher.refresh();
+}
+
+pub fn set_failed(id: usize, failed: bool) {
+    let publisher = publisher();
+    flag(&publisher.failed, id, failed);
+    publisher.refresh();
+}
+
+fn flag(ids: &Mutex<Vec<usize>>, id: usize, on: bool) {
+    let mut ids = ids.lock().unwrap();
     ids.retain(|other| *other != id);
-    if loading {
+    if on {
         ids.push(id);
     }
-    drop(ids);
-    publisher.refresh();
 }
 
 impl Publisher {
     fn refresh(&self) {
         let state = if !self.loading.lock().unwrap().is_empty() {
             STATE_STARTING
+        } else if !self.failed.lock().unwrap().is_empty() {
+            STATE_FAILED
         } else if self.live.lock().unwrap().is_empty() {
             STATE_OFF
         } else {

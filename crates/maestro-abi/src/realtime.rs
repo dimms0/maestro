@@ -92,7 +92,10 @@ impl Realtime {
             callbacks: app.callbacks,
         });
         stats::register(Arc::downgrade(&shared), app.name.as_deref());
-        shared.start(&config)?;
+        if let Err(e) = shared.start(&config) {
+            shared.stop();
+            return Err(e);
+        }
 
         let (tx, rx) = channel();
         let watchers = [(
@@ -158,6 +161,7 @@ impl Shared {
     fn start(self: &Arc<Self>, config: &ApiConfig) -> Result<(), Failure> {
         let engine =
             MaestroRealtimeEngine::new(config.engine_options(self.ports)).map_err(|e| {
+                stats::set_failed(self.id(), true);
                 Failure::new(
                     MAESTRO_ERR_UNAVAILABLE,
                     format!("The engine could not start: {e}"),
@@ -184,6 +188,7 @@ impl Shared {
         let live = self.engine.write().unwrap().take();
         self.deb_counter.fetch_add(1, Ordering::SeqCst);
         stats::set_loading(self.id(), false);
+        stats::set_failed(self.id(), false);
         if live.is_some() {
             drop(live);
             stats::set(self.id(), None);
@@ -192,6 +197,7 @@ impl Shared {
 
     fn load_soundfonts(self: &Arc<Self>, engine: &MaestroRealtimeEngine, sflist: &str) {
         let deb_cnt_curr = self.deb_counter.fetch_add(1, Ordering::SeqCst) + 1;
+        stats::set_failed(self.id(), false);
         stats::set_loading(self.id(), true);
         let load = engine.soundfont_loader();
         let (shared, sflist) = (self.clone(), sflist.to_string());
@@ -202,13 +208,14 @@ impl Shared {
                 .get_soundfont_list(&sflist)
                 .map_err(|e| e.to_string())
                 .and_then(|list| load(list, &current).map_err(|e| e.to_string()));
-            if let Err(e) = result {
+            if let Err(e) = &result {
                 shared.callbacks.log(
                     MAESTRO_LOG_ERROR,
                     &format!("The SoundFonts could not be loaded: {e}"),
                 );
             }
             if current() {
+                stats::set_failed(shared.id(), result.is_err());
                 stats::set_loading(shared.id(), false);
             }
         });

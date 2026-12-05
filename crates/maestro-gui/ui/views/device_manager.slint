@@ -54,6 +54,7 @@ component StatsRow inherits MaestroCard {
                 border-radius: 4px;
                 background: root.stats.state == 2 ? Theme.accent_green
                     : root.stats.state == 1 ? Theme.accent_amber
+                    : root.stats.state == 4 ? Theme.accent_red
                     : Theme.text_disabled;
             }
 
@@ -427,6 +428,8 @@ export component DeviceManagerView inherits Rectangle {
                             ? "Starting — loading soundfonts…"
                             : DeviceManagerState.daemon_state == 3
                             ? "Paused after a quiet spell. Playing anything wakes it up."
+                            : DeviceManagerState.daemon_state == 4
+                            ? "The engine failed to start. Check the audio device and SoundFonts; playing anything retries."
                             : DeviceManagerState.daemon_running
                             ? "Using " + DeviceManagerState.daemon_memory
                             + ". Maestro keeps running after you close this window."
