@@ -8,13 +8,14 @@ use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 use arc_swap::ArcSwap;
-use maestro_core::ipc::{STATE_LIVE, STATE_OFF, STATE_PAUSED};
+use maestro_core::ipc::{STATE_FAILED, STATE_LIVE, STATE_OFF, STATE_PAUSED};
 use windows_sys::Win32::System::Threading::INFINITE;
 
 use crate::{
     error::DaemonError,
     gate::{GateSession, SharedGate},
     log_warn,
+    logging::ExitOnPanic,
     platform::{DeviceSpec, MidiBackend},
     ring::{Consumer, Record, proto},
     shm::{self, Event, Section},
@@ -84,21 +85,30 @@ impl WinmmBackend {
             let (shared, pipe) = (shared.clone(), pipe.clone());
             thread::Builder::new()
                 .name("maestro-winmm-accept".into())
-                .spawn(move || accept_loop(&shared, &pipe, tx))
+                .spawn(move || {
+                    let _guard = ExitOnPanic;
+                    accept_loop(&shared, &pipe, tx)
+                })
                 .map_err(backend_err("starting the accept thread"))?
         };
         let control = {
             let shared = shared.clone();
             thread::Builder::new()
                 .name("maestro-winmm-ctl".into())
-                .spawn(move || control_loop(&shared, rx, &hello, ports))
+                .spawn(move || {
+                    let _guard = ExitOnPanic;
+                    control_loop(&shared, rx, &hello, ports)
+                })
                 .map_err(backend_err("starting the control thread"))?
         };
         let consumer = {
             let shared = shared.clone();
             thread::Builder::new()
                 .name("maestro-winmm-rx".into())
-                .spawn(move || consume_loop(&shared, &gate))
+                .spawn(move || {
+                    let _guard = ExitOnPanic;
+                    consume_loop(&shared, &gate)
+                })
                 .map_err(backend_err("starting the event thread"))?
         };
 
@@ -299,7 +309,8 @@ fn consume_loop(shared: &Shared, gate: &SharedGate) {
             }
 
             match mode {
-                STATE_LIVE => {
+                // Failed: the gate buffers a bounded tail and asks for a retry
+                STATE_LIVE | STATE_FAILED => {
                     let session = gate.session();
                     for ring in rings.iter() {
                         drain(shared, ring, BATCH, &session, &mut scratch);

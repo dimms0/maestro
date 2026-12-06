@@ -43,7 +43,7 @@ pub extern "system" fn modMessage(
                 return MMSYSERR_INVALHANDLE;
             }
             let client = unsafe { &*(dwUser as *const state::OutClient) };
-            client.ring.push_short(dwParam1 as u32);
+            client.push(|ring| ring.push_short(dwParam1 as u32));
             MMSYSERR_NOERROR
         }
 
@@ -68,7 +68,7 @@ pub extern "system" fn modMessage(
                 if data.len() > ring::MAX_LONG {
                     return MMSYSERR_INVALPARAM;
                 }
-                client.ring.push_long(data);
+                client.push(|ring| ring.push_long(data));
 
                 (*header).dwFlags |= MHDR_DONE;
                 (*header).dwFlags &= !MHDR_INQUEUE;
@@ -157,7 +157,7 @@ pub extern "system" fn modMessage(
                 return MMSYSERR_INVALHANDLE;
             }
             let client = unsafe { &*(dwUser as *const state::OutClient) };
-            client.ring.push_reset();
+            client.push(|ring| ring.push_reset());
             MMSYSERR_NOERROR
         }
 

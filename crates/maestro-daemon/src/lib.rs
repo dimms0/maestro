@@ -17,4 +17,6 @@ pub mod watcher;
 #[cfg(windows)]
 mod shm;
 #[cfg(windows)]
+pub mod supervisor;
+#[cfg(windows)]
 pub mod windows_driver;

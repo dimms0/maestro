@@ -78,7 +78,7 @@ impl<R: Region, L: Link> Producer<R, L> {
         }
     }
 
-    /// Returns false once the consumer is gone
+    /// Returns false once the ring is closed or the consumer is gone
     #[inline]
     pub fn push_short(&self, msg: u32) -> bool {
         self.push_word(u64::from(msg))
@@ -121,8 +121,15 @@ impl<R: Region, L: Link> Producer<R, L> {
         true
     }
 
+    pub fn is_closed(&self) -> bool {
+        self.ring.hdr().closed.0.load(Acquire) != 0
+    }
+
     #[inline]
     fn reserve(&self, n: u32) -> Option<u32> {
+        if self.ring.hdr().closed.0.load(Relaxed) != 0 {
+            return None;
+        }
         let tail = self.tail.load(Relaxed);
         if tail.wrapping_sub(self.head.load(Relaxed)) > CAP - n && !self.wait_for(tail, n) {
             return None;
@@ -502,6 +509,17 @@ mod tests {
         alive.store(false, Relaxed);
         assert!(!p.push_short(0));
         assert!(c.is_closed());
+    }
+
+    #[test]
+    fn a_closed_ring_refuses_pushes_before_it_fills() {
+        let (p, c, _) = pair();
+        assert!(p.push_short(0));
+        c.close();
+        assert!(p.is_closed());
+        assert!(!p.push_short(0));
+        assert!(!p.push_long(&[0xF0, 0xF7]));
+        assert!(!p.push_reset());
     }
 
     #[test]

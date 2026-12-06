@@ -3,11 +3,16 @@
 use maestrodrv::{log_error, logging, service::Service};
 
 fn main() {
+    logging::use_notifications();
+
+    #[cfg(windows)]
+    if std::env::args().nth(1).as_deref() != Some(maestrodrv::supervisor::WORKER_ARG) {
+        return maestrodrv::supervisor::run();
+    }
+
     if !maestro_core::ipc::try_lock_single_instance("maestrod") {
         return;
     }
-
-    logging::use_notifications();
 
     let mut service = match Service::new() {
         Ok(s) => s,

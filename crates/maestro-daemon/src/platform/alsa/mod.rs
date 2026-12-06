@@ -115,7 +115,10 @@ impl Drop for AlsaBackend {
 fn spawn_named(name: &str, f: impl FnOnce() + Send + 'static) -> JoinHandle<()> {
     std::thread::Builder::new()
         .name(name.to_string())
-        .spawn(f)
+        .spawn(|| {
+            let _guard = crate::logging::ExitOnPanic;
+            f()
+        })
         .expect("failed to spawn thread")
 }
 

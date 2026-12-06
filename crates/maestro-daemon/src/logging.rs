@@ -62,6 +62,18 @@ pub fn write_log(level: MessageLevel, args: std::fmt::Arguments) {
     }
 }
 
+pub struct ExitOnPanic;
+
+impl Drop for ExitOnPanic {
+    fn drop(&mut self) {
+        if std::thread::panicking() {
+            let thread = std::thread::current();
+            crate::log_error!("Thread {} crashed", thread.name().unwrap_or("main"));
+            std::process::exit(101);
+        }
+    }
+}
+
 #[macro_export]
 macro_rules! log_info {
     ($($arg:tt)*) => { $crate::logging::write_log(native_dialog::MessageLevel::Info, format_args!($($arg)*)) };

@@ -1,6 +1,9 @@
 use std::fs::File;
 use std::io::{self, Read, Write};
 use std::sync::{Arc, Mutex, OnceLock};
+use std::time::{Duration, Instant};
+
+use arc_swap::ArcSwap;
 
 use super::ffi::*;
 use super::log_driver_warn;
@@ -22,16 +25,54 @@ impl Link for DaemonLink {
     }
 }
 
+const REOPEN_RETRY: Duration = Duration::from_secs(1);
+
+struct Ring {
+    producer: Producer<Section, DaemonLink>,
+    id: u32,
+    pid: u32,
+}
+
 // Boxed and handed to winmm through `dwUser`,
 // so every open/close pair owns exactly one allocation
 pub struct OutClient {
-    pub ring: Producer<Section, DaemonLink>,
-    id: u32,
-    pid: u32,
+    ring: ArcSwap<Ring>,
+    port: u8,
+    last_reopen: Mutex<Option<Instant>>,
     pub callback: usize,
     pub instance: usize,
     pub hmidi: usize,
     pub flags: u32,
+}
+
+impl OutClient {
+    pub fn push(&self, f: impl Fn(&Producer<Section, DaemonLink>) -> bool) {
+        // Push through the current ring and, once the daemon has closed it,
+        // through a freshly opened one
+        if !f(&self.ring.load().producer)
+            && let Some(ring) = self.reopen()
+        {
+            f(&ring.producer);
+        }
+    }
+
+    #[cold]
+    fn reopen(&self) -> Option<Arc<Ring>> {
+        // Another thread is already reopening, this message is dropped
+        let mut last = self.last_reopen.try_lock().ok()?;
+        let current = self.ring.load_full();
+        if !current.producer.is_closed() {
+            return Some(current);
+        }
+        if last.is_some_and(|at| at.elapsed() < REOPEN_RETRY) {
+            return None;
+        }
+        *last = Some(Instant::now());
+
+        let ring = Arc::new(get_state().open_ring(self.port).ok()??);
+        self.ring.store(ring.clone());
+        Some(ring)
+    }
 }
 
 // shortcut: reads have no timeout, so a hung maestrod stalls midiOutOpen
@@ -142,30 +183,40 @@ impl DriverState {
         })
     }
 
+    fn open_ring(&self, port: u8) -> io::Result<Option<Ring>> {
+        self.with_conn(|c| {
+            if port >= c.ports {
+                return Ok(None);
+            }
+            let id = c.open(port)?;
+            let section = Section::open(&shm::ring_name(c.pid, id))?;
+            let link = DaemonLink {
+                wake: c.wake.clone(),
+                daemon: c.daemon.clone(),
+            };
+            Ok(Some(Ring {
+                producer: Producer::new(section, link),
+                id,
+                pid: c.pid,
+            }))
+        })
+    }
+
     pub fn open_output(
         &self,
         device: u32,
         desc: &MIDIOPENDESC,
         flags: u32,
     ) -> Result<Box<OutClient>, u32> {
-        let opened = self.with_conn(|c| {
-            if device >= c.ports as u32 {
-                return Ok(None);
-            }
-            let id = c.open(device as u8)?;
-            let section = Section::open(&shm::ring_name(c.pid, id))?;
-            let link = DaemonLink {
-                wake: c.wake.clone(),
-                daemon: c.daemon.clone(),
-            };
-            Ok(Some((Producer::new(section, link), id, c.pid)))
-        });
+        let Ok(port) = u8::try_from(device) else {
+            return Err(MMSYSERR_BADDEVICEID);
+        };
 
-        match opened {
-            Ok(Some((ring, id, pid))) => Ok(Box::new(OutClient {
-                ring,
-                id,
-                pid,
+        match self.open_ring(port) {
+            Ok(Some(ring)) => Ok(Box::new(OutClient {
+                ring: ArcSwap::from_pointee(ring),
+                port,
+                last_reopen: Mutex::new(None),
                 callback: desc.dwCallback,
                 instance: desc.dwInstance,
                 hmidi: desc.hMidi,
@@ -180,9 +231,10 @@ impl DriverState {
     }
 
     pub fn close_output(&self, client: &OutClient) {
+        let ring = client.ring.load();
         let mut conn = self.conn.lock().unwrap_or_else(|e| e.into_inner());
-        if let Some(c) = conn.as_mut().filter(|c| c.pid == client.pid)
-            && c.stream.write_all(&proto::close(client.id)).is_err()
+        if let Some(c) = conn.as_mut().filter(|c| c.pid == ring.pid)
+            && c.stream.write_all(&proto::close(ring.id)).is_err()
         {
             *conn = None;
         }

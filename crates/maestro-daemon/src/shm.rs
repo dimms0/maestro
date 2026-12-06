@@ -4,8 +4,8 @@ use std::os::windows::io::{AsRawHandle, FromRawHandle};
 use std::ptr::{null, null_mut};
 
 use windows_sys::Win32::Foundation::{
-    CloseHandle, ERROR_PIPE_BUSY, ERROR_PIPE_CONNECTED, GetLastError, HANDLE, INVALID_HANDLE_VALUE,
-    WAIT_TIMEOUT,
+    CloseHandle, ERROR_FILE_NOT_FOUND, ERROR_PIPE_BUSY, ERROR_PIPE_CONNECTED, GetLastError, HANDLE,
+    INVALID_HANDLE_VALUE, WAIT_TIMEOUT,
 };
 use windows_sys::Win32::Storage::FileSystem::PIPE_ACCESS_DUPLEX;
 use windows_sys::Win32::System::Memory::{
@@ -70,7 +70,18 @@ pub fn accept_pipe(name: &str) -> io::Result<File> {
 
 pub fn connect_pipe(name: &str) -> io::Result<File> {
     let open = || OpenOptions::new().read(true).write(true).open(name);
-    match open() {
+    // Not found is also the moment between maestrod accepting one client and
+    // creating the next instance, so it gets a few quick retries
+    let mut result = open();
+    for _ in 0..5 {
+        if !matches!(&result, Err(e) if e.raw_os_error() == Some(ERROR_FILE_NOT_FOUND as i32)) {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(1));
+        result = open();
+    }
+
+    match result {
         // Every instance is between a connect and the next accept
         Err(e) if e.raw_os_error() == Some(ERROR_PIPE_BUSY as i32) => {
             unsafe { WaitNamedPipeW(wide(name).as_ptr(), 1000) };
