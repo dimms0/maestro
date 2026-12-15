@@ -150,7 +150,6 @@ export component SoundfontEditorView inherits Rectangle {
                     spacing: 16px;
 
                     SublistBar {
-                        height: 10%;
                         create_requested => { root.open_name_modal(NameEntryAction.new_sublist, ""); }
                         rename_requested(name) => {
                             root.rename_sublist_old = name;
