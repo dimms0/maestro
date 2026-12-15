@@ -232,14 +232,14 @@ export component SystemIntegrationView inherits Rectangle {
 
                                 MaestroButton {
                                     text: "Install Driver Files";
-                                    disabled: SystemIntegrationState.busy && !SystemIntegrationState.driver_installed;
+                                    disabled: SystemIntegrationState.busy || SystemIntegrationState.driver_installed;
                                     clicked => { SystemIntegrationState.driver_action(ServiceAction.install_files); }
                                 }
 
                                 MaestroButton {
                                     text: "Unregister";
                                     danger: true;
-                                    disabled: SystemIntegrationState.busy && SystemIntegrationState.driver_installed;
+                                    disabled: SystemIntegrationState.busy || !SystemIntegrationState.driver_installed;
                                     clicked => { SystemIntegrationState.driver_action(ServiceAction.uninstall_files); }
                                 }
 

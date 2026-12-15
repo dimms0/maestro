@@ -1,3 +1,4 @@
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::process::Command;
 use std::thread;
 
@@ -80,12 +81,20 @@ fn run(
 
     let weak = weak.clone();
     thread::spawn(move || {
-        let failure = action().err();
-        let snapshot = probe();
+        // catching so we can still update "busy"
+        let mut failure = catch_unwind(AssertUnwindSafe(action))
+            .unwrap_or_else(|_| Err("The action stopped unexpectedly.".to_string()))
+            .err();
+        let snapshot = catch_unwind(AssertUnwindSafe(probe)).ok();
+        if snapshot.is_none() && failure.is_none() {
+            failure = Some("Checking the installed components stopped unexpectedly.".to_string());
+        }
 
         let _ = slint::invoke_from_event_loop(move || {
             if let Some(ui) = weak.upgrade() {
-                publish(&ui, snapshot);
+                if let Some(snapshot) = snapshot {
+                    publish(&ui, snapshot);
+                }
                 SystemIntegrationState::get(&ui).set_busy(false);
             }
             if let Some(message) = failure {

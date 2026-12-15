@@ -1,5 +1,8 @@
+use std::io;
 use std::path::PathBuf;
-use std::process::Command;
+use std::process::{Child, Command, ExitStatus};
+use std::thread;
+use std::time::{Duration, Instant};
 
 use super::service::item;
 use crate::privileged::{self, INSTALL_DRIVER, UNINSTALL_DRIVER, step};
@@ -28,12 +31,21 @@ fn missing_driver() -> String {
 fn check() -> Result<u32, String> {
     let arg = entry("Maestro_CheckReg").ok_or_else(missing_driver)?;
     let report = privileged::report_path();
-    let status = Command::new(rundll32())
+    let mut child = Command::new(rundll32())
         .arg(arg)
         .arg(&report)
-        .status()
+        .spawn()
         .map_err(|e| step("Starting rundll32 to check the driver", e))?;
+    let status = wait_timeout(&mut child, CHECK_TIMEOUT)
+        .map_err(|e| step("Waiting for rundll32 to check the driver", e))?;
     let detail = privileged::take_report(&report);
+    let Some(status) = status else {
+        return Err(step(
+            "Checking the driver registration",
+            "rundll32 did not finish in time. It may be showing an error window, or \
+             antivirus may be holding maestrodrv.dll. Close any such window, then Re-check.",
+        ));
+    };
 
     match status.code().map(|c| c as u32) {
         Some(code) if code != 255 => Ok(code),
@@ -43,6 +55,24 @@ fn check() -> Result<u32, String> {
                 "The check stopped without giving a reason.",
             )
         })),
+    }
+}
+
+// Long enough for Defender's first-sight cloud check of a new DLL
+const CHECK_TIMEOUT: Duration = Duration::from_secs(60);
+
+fn wait_timeout(child: &mut Child, timeout: Duration) -> io::Result<Option<ExitStatus>> {
+    let deadline = Instant::now() + timeout;
+    loop {
+        if let Some(status) = child.try_wait()? {
+            return Ok(Some(status));
+        }
+        if Instant::now() >= deadline {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Ok(None);
+        }
+        thread::sleep(Duration::from_millis(50));
     }
 }
 
