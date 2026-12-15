@@ -51,9 +51,11 @@ const SYNC_WINDOW_NS: u64 = 500_000_000;
 /// forever. `handed_out` latches the stamps to the furthest one taken, which
 /// costs a stamp one read-modify-write and holds the timeline still for as long
 /// as the correction reaches back, instead of letting it rewind. Corrections
-/// stay within the lookahead, so events scheduled past it skip the latch: the
-/// ports order them anyway, and latching them would drag every event sent
-/// after them out to where they were scheduled.
+/// stay within the lookahead, so events sent further ahead than it skip the
+/// latch: the ports order them anyway, and latching them would drag every event
+/// sent after them out to where they were scheduled. That is measured from when
+/// they are sent, not from the renderer, or a stall would let events sent just
+/// ahead skip the latch and land behind everything stamped after the snap.
 ///
 /// Everything else the render thread keeps for itself, and no state is
 /// published alongside these values, so nothing here needs an ordering beyond
@@ -62,9 +64,6 @@ pub(crate) struct RealtimeClock {
     /// Frame offset between wall time and the playback timeline, and the only
     /// part of the mapping that ever moves.
     offset: AtomicI64,
-    /// `committed` plus the lookahead limit, past which stamps skip the
-    /// latch. Kept ready-made rather than added up on every event.
-    lookahead_end: AtomicI64,
     schedule_end: AtomicI64,
 
     /// Frames the renderer has committed to producing, i.e. where the block
@@ -73,8 +72,9 @@ pub(crate) struct RealtimeClock {
     /// measured against.
     committed: AtomicI64,
 
-    /// Host time the timeline passes `lookahead_end` at, which means the
-    /// renderer has fallen behind. `u64::MAX` while nothing is skipped.
+    /// Host time the timeline passes `committed` plus the lookahead at, which
+    /// means the renderer has fallen behind. `u64::MAX` while nothing is
+    /// skipped.
     behind_at: AtomicU64,
     unstamped: AtomicU32,
     auto_timestamp: AtomicBool,
@@ -122,7 +122,6 @@ impl RealtimeClock {
 
         Self {
             offset: AtomicI64::new(0),
-            lookahead_end: AtomicI64::new(min_lookahead),
             schedule_end: AtomicI64::new(0),
             committed: AtomicI64::new(0),
             behind_at: AtomicU64::new(u64::MAX),
@@ -218,7 +217,6 @@ impl RealtimeClock {
 
         let lookahead_end = committed + lookahead;
         self.offset.store(offset, Ordering::Relaxed);
-        self.lookahead_end.store(lookahead_end, Ordering::Relaxed);
 
         let behind_at = match self.skip_behind.load(Ordering::Relaxed) {
             true => self.ticks(lookahead_end - offset),
@@ -269,7 +267,7 @@ impl RealtimeClock {
                 .min(self.schedule_end.load(Ordering::Relaxed));
 
             let handed_out = self.handed_out.0.load(Ordering::Relaxed);
-            if frames > self.lookahead_end.load(Ordering::Relaxed) {
+            if self.frames(at.saturating_sub(now)) > self.max_lookahead.load(Ordering::Relaxed) {
                 frames
             } else if frames > handed_out {
                 frames.max(self.handed_out.0.fetch_max(frames, Ordering::Relaxed))
