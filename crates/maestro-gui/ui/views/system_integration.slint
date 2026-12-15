@@ -3,6 +3,7 @@ import {
     Theme,
     MaestroButton,
     MaestroCard,
+    MaestroProgressBar,
     MaestroSwitch,
     HorizontalSeparator,
     TitleText,
@@ -143,7 +144,34 @@ export component SystemIntegrationView inherits Rectangle {
                 }
             }
 
-            HorizontalLayout {
+            if (SystemIntegrationState.busy): Rectangle {
+                height: 40px;
+            }
+
+            if (SystemIntegrationState.busy): MaestroCard {
+                width: Math.min(root.width * 0.9, 500px);
+
+                VerticalLayout {
+                    padding: 16px;
+                    spacing: 16px;
+
+                    TitleText {
+                        text: "Checking Maestro's components…";
+                        horizontal-alignment: center;
+                    }
+
+                    MaestroProgressBar {
+                        indeterminate: true;
+                    }
+
+                    LabelText {
+                        text: "Please allow up to 60 seconds.";
+                        horizontal-alignment: center;
+                    }
+                }
+            }
+
+            if (!SystemIntegrationState.busy): HorizontalLayout {
                 spacing: 16px;
                 vertical-stretch: 0;
 
