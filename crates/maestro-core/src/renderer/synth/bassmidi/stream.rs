@@ -103,6 +103,7 @@ pub(crate) struct BASSMIDIStream {
     raw: Vec<u8>,
     last_pos: u32,
     pending: u32,
+    voices: u64,
 }
 
 impl BASSMIDIStream {
@@ -166,6 +167,7 @@ impl BASSMIDIStream {
             pending: 0,
             event_buf: EventBuffer::new(),
             raw: Vec::new(),
+            voices: 0,
         })
     }
 
@@ -313,9 +315,7 @@ impl SynthModule for BASSMIDIStream {
 
         self.pending = reach.saturating_sub(buffer.len() as u32 / self.channels);
         self.last_pos = end;
-    }
 
-    fn voice_count(&self) -> u64 {
         let mut active_voices = 0.0;
         unsafe {
             (self.lib.bass.BASS_ChannelGetAttribute)(
@@ -324,8 +324,11 @@ impl SynthModule for BASSMIDIStream {
                 &mut active_voices,
             );
         }
+        self.voices = active_voices as u64;
+    }
 
-        active_voices as u64
+    fn voice_count(&self) -> u64 {
+        self.voices
     }
 }
 

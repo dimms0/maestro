@@ -1,6 +1,10 @@
-use std::sync::Arc;
+use std::{
+    cmp::Reverse,
+    sync::Arc,
+    time::{Duration, Instant},
+};
 
-use rayon::iter::{IndexedParallelIterator, IntoParallelRefMutIterator, ParallelIterator};
+use rayon::iter::{ParallelBridge, ParallelIterator};
 
 use crate::{
     audio_params::AudioParameters,
@@ -18,9 +22,14 @@ use crate::{
     },
 };
 
+struct Instance {
+    stream: BASSMIDIStream,
+    buffer: Vec<f32>,
+    cost: Duration,
+}
+
 pub(crate) struct BASSMIDISynth {
-    streams: Box<[BASSMIDIStream]>,
-    buffers: Box<[Vec<f32>]>,
+    instances: Box<[Instance]>,
 
     divisor: usize,
     kbdiv: usize,
@@ -34,34 +43,29 @@ impl BASSMIDISynth {
         config: &BASSMIDIConfig,
         audio_params: &AudioParameters,
     ) -> Result<Self, RendererError> {
-        let mut streams = Vec::new();
+        let mut instances = Vec::new();
 
         let threads = parallel_threads(config);
-        let kbdiv = match config.multithreading {
-            Some(mtcfg) if mtcfg.divide_channels => threads / 16,
-            _ => 0,
-        };
-        let instances = if kbdiv > 0 {
-            16 * kbdiv
-        } else {
-            threads.max(1)
-        };
+        let (count, kbdiv) = layout(config, threads);
 
-        for i in 0..instances {
-            let stream_config = split_voices(config, i, instances);
+        for i in 0..count {
+            let stream_config = split_voices(config, i, count);
             let mut stream = BASSMIDIStream::initialize(lib.clone(), &stream_config, audio_params)?;
 
             if kbdiv > 0 && i / kbdiv == 9 {
                 stream.set_drum_channel(9, true);
             }
 
-            streams.push(stream);
+            instances.push(Instance {
+                stream,
+                buffer: Vec::new(),
+                cost: Duration::ZERO,
+            });
         }
 
         Ok(Self {
-            streams: streams.into_boxed_slice(),
-            buffers: vec![Vec::new(); instances].into_boxed_slice(),
-            divisor: if kbdiv == 0 { instances } else { kbdiv },
+            instances: instances.into_boxed_slice(),
+            divisor: if kbdiv == 0 { count } else { kbdiv },
             kbdiv,
             parallel: threads > 1,
             config: *config,
@@ -76,6 +80,15 @@ pub(crate) fn parallel_threads(config: &BASSMIDIConfig) -> usize {
             .map(|v| v.get())
             .unwrap_or(4),
         Some(count) => count.min(128) as usize,
+    }
+}
+
+fn layout(config: &BASSMIDIConfig, threads: usize) -> (usize, usize) {
+    match config.multithreading {
+        Some(mt) if mt.divide_channels && threads >= 16 => (threads / 16 * 16, threads / 16),
+        // spare instances even out the load between the threads
+        Some(mt) if mt.thread_count == 0 && threads > 1 => ((threads * 2).min(128), 0),
+        _ => (threads.max(1), 0),
     }
 }
 
@@ -111,25 +124,27 @@ impl SynthModule for BASSMIDISynth {
             return false;
         }
 
-        let instances = self.streams.len();
-        for (i, stream) in self.streams.iter_mut().enumerate() {
-            stream.reload_config(&split_voices(config, i, instances));
+        let count = self.instances.len();
+        for (i, instance) in self.instances.iter_mut().enumerate() {
+            instance
+                .stream
+                .reload_config(&split_voices(config, i, count));
         }
         self.config = *config;
         true
     }
 
     fn set_soundfonts(&mut self, handles: &[SoundFontHandle]) -> Result<(), RendererError> {
-        for stream in &mut self.streams {
-            stream.set_soundfonts(handles)?;
+        for instance in &mut self.instances {
+            instance.stream.set_soundfonts(handles)?;
         }
 
         Ok(())
     }
 
     fn reset(&mut self) {
-        for synth in &mut self.streams {
-            synth.reset();
+        for instance in &mut self.instances {
+            instance.stream.reset();
         }
     }
 
@@ -137,7 +152,7 @@ impl SynthModule for BASSMIDISynth {
         match event.event {
             MaestroEvent::NoteOn { channel, key, .. } | MaestroEvent::NoteOff { channel, key } => {
                 let idx = channel as usize * self.kbdiv + key as usize % self.divisor;
-                self.streams[idx].process_event(event);
+                self.instances[idx].stream.process_event(event);
             }
 
             MaestroEvent::ControlChange { channel, .. }
@@ -147,16 +162,16 @@ impl SynthModule for BASSMIDISynth {
             | MaestroEvent::PolyphonicAftertouch { channel, .. } => {
                 for i in 0..self.divisor {
                     let idx = channel as usize * self.kbdiv + i;
-                    self.streams[idx].process_event(event);
+                    self.instances[idx].stream.process_event(event);
                 }
             }
             _ => {
                 if let MaestroEvent::SystemExclusive { id } = event.event {
-                    sysex::retain(id, self.streams.len() - 1);
+                    sysex::retain(id, self.instances.len() - 1);
                 }
 
-                for stream in &mut self.streams {
-                    stream.process_event(event);
+                for instance in &mut self.instances {
+                    instance.stream.process_event(event);
                 }
             }
         }
@@ -167,26 +182,29 @@ impl SynthModule for BASSMIDISynth {
 
         if self.parallel {
             let priority = Priority::current();
-            self.streams
-                .par_iter_mut()
-                .zip(self.buffers.par_iter_mut())
-                .for_each(|(s, b)| {
-                    if let Some(priority) = priority {
-                        priority.promote();
-                    }
-                    prepapre_cache_vec(b, render_len, 0.0);
-                    s.read_audio(b);
-                });
 
-            for buf in self.buffers.iter_mut() {
-                sum_buffer(buf, buffer);
+            // hand them out in order so the slowest ones start first
+            let mut queue = self.instances.iter_mut().collect::<Vec<_>>();
+            queue.sort_unstable_by_key(|i| Reverse(i.cost));
+            queue.into_iter().par_bridge().for_each(|i| {
+                if let Some(priority) = priority {
+                    priority.promote();
+                }
+                let start = Instant::now();
+                prepapre_cache_vec(&mut i.buffer, render_len, 0.0);
+                i.stream.read_audio(&mut i.buffer);
+                i.cost = start.elapsed();
+            });
+
+            for instance in &self.instances {
+                sum_buffer(&instance.buffer, buffer);
             }
         } else {
-            self.streams[0].read_audio(buffer);
+            self.instances[0].stream.read_audio(buffer);
         }
     }
 
     fn voice_count(&self) -> u64 {
-        self.streams.iter().map(|s| s.voice_count()).sum()
+        self.instances.iter().map(|i| i.stream.voice_count()).sum()
     }
 }
