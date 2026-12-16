@@ -25,7 +25,7 @@ const MAGIC: u32 = 0x4d53_5433; // "MST3"
 const NAME_CAP: usize = 64;
 const FRAME_LEN: usize = size_of::<MaestroStats>();
 
-pub const DAEMON_LABEL: &str = "Maestro";
+pub const DAEMON_LABEL: &str = "Virtual Device";
 
 pub const STATE_OFF: u32 = 0;
 pub const STATE_STARTING: u32 = 1;
