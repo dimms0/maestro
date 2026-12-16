@@ -21,7 +21,7 @@ use crate::{realtime::MaestroRealtimeStatistics, system_cfg::ConfigComponent};
 
 pub type SharedStats = Arc<Mutex<Option<MaestroRealtimeStatistics>>>;
 
-const MAGIC: u32 = 0x4d53_5433; // "MST3"
+const MAGIC: u32 = 0x4d53_5434; // "MST4"
 const NAME_CAP: usize = 64;
 const FRAME_LEN: usize = size_of::<MaestroStats>();
 
@@ -47,7 +47,8 @@ pub struct MaestroStats {
     pub render_peak: f32,
     pub state: u32,
     pub component: u32,
-    name_len: u32,
+    name_len: u16,
+    pub ports: u16,
     name: [u8; NAME_CAP],
 }
 
@@ -68,6 +69,7 @@ impl MaestroStats {
             state,
             component,
             name_len: 0,
+            ports: 0,
             name: [0; NAME_CAP],
         };
 
@@ -79,6 +81,7 @@ impl MaestroStats {
             frame.render_peak = engine.read_render_peak();
             frame.nps = engine.read_nps();
             frame.eps = engine.read_eps();
+            frame.ports = engine.ports().into();
         }
 
         let mut len = label.len().min(NAME_CAP);
@@ -86,7 +89,7 @@ impl MaestroStats {
             len -= 1;
         }
         frame.name[..len].copy_from_slice(&label.as_bytes()[..len]);
-        frame.name_len = len as u32;
+        frame.name_len = len as u16;
 
         frame
     }

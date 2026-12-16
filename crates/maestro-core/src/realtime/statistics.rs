@@ -1,6 +1,6 @@
 use std::sync::{
     Arc,
-    atomic::{AtomicU32, AtomicU64, Ordering},
+    atomic::{AtomicU8, AtomicU32, AtomicU64, Ordering},
 };
 
 use crate::statistics::MaestroRenderStatistics;
@@ -13,6 +13,7 @@ pub struct MaestroRealtimeStatistics {
 #[derive(Default)]
 struct Statistics {
     renderer: Arc<MaestroRenderStatistics>,
+    ports: AtomicU8,
     notes_per_second: AtomicU64,
     events_per_second: AtomicU64,
     render_peak: AtomicU32,
@@ -21,6 +22,10 @@ struct Statistics {
 impl MaestroRealtimeStatistics {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    pub fn ports(&self) -> u8 {
+        self.inner.ports.load(Ordering::Relaxed)
     }
 
     pub fn get_renderer(&self) -> &MaestroRenderStatistics {
@@ -52,6 +57,10 @@ impl MaestroRealtimeStatistics {
         self.inner
             .render_peak
             .store(peak.to_bits(), Ordering::Relaxed);
+    }
+
+    pub(super) fn set_ports(&self, ports: u8) {
+        self.inner.ports.store(ports, Ordering::Relaxed);
     }
 }
 

@@ -68,6 +68,13 @@ component StatsRow inherits MaestroCard {
                 horizontal-stretch: 1;
             }
 
+            if (root.stats.state == 2): MaestroButton {
+                text: root.stats.ports + (root.stats.ports == 1 ? " port" : " ports");
+                small-text: true;
+                horizontal-stretch: 0;
+                disabled: true;
+            }
+
             LabelText {
                 text: root.stats.memory;
                 horizontal-alignment: right;

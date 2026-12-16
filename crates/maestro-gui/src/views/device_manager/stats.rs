@@ -159,6 +159,7 @@ fn to_slint(stats: &MaestroStats) -> SlintComponentStats {
         state: stats.state as i32,
         state_text: state_text(stats.state).into(),
         memory: format_bytes(stats.rss_bytes).into(),
+        ports: stats.ports.into(),
         voices: fmt_count(stats.voices).into(),
         nps: fmt_count(stats.nps).into(),
         eps: fmt_count(stats.eps).into(),

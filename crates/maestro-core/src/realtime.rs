@@ -109,6 +109,7 @@ impl MaestroRealtimeEngine {
             None,
         )?;
         let stats = MaestroRealtimeStatistics::new();
+        stats.set_ports(ports);
         renderer.set_statistics(stats.renderer_handle());
 
         let clock = Arc::new(RealtimeClock::new(
