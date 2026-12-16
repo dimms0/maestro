@@ -10,7 +10,7 @@ mod imp {
         MIDIERR_UNPREPARED, MIDIHDR,
     };
     use windows_sys::Win32::Media::{
-        MM_MOM_DONE as MOM_DONE, MMSYSERR_INVALPARAM, MMSYSERR_NOERROR,
+        MM_MOM_DONE as MOM_DONE, MMSYSERR_INVALPARAM, MMSYSERR_NOERROR, MMSYSERR_NOTSUPPORTED,
     };
     use windows_sys::Win32::System::SystemInformation::GetTickCount64;
     use windows_sys::Win32::System::Threading::SetEvent;
@@ -147,12 +147,15 @@ mod imp {
     #[unsafe(no_mangle)]
     pub extern "C" fn modMessage(
         _uDeviceID: u32,
-        _uMsg: u32,
+        uMsg: u32,
         _dwUser: DWORD_PTR,
         _dwParam1: DWORD_PTR,
         _dwParam2: DWORD_PTR,
     ) -> u32 {
-        1
+        match uMsg {
+            1 => 0, // MODM_GETNUMDEVS
+            _ => MMSYSERR_NOTSUPPORTED,
+        }
     }
 
     #[unsafe(no_mangle)]

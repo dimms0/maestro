@@ -126,6 +126,7 @@ Filename: "{app}\maestro.exe"; Description: "{cm:LaunchProgram,{#StringChange(Ap
 Filename: "{sys}\rundll32.exe"; Parameters: """{app}\maestrodrv.dll"",Maestro_Unregister"; RunOnceId: "UnregisterDriver"; Flags: runhidden waituntilterminated
 Filename: "{app}\maestro.exe"; Parameters: "uninstall-driver"; RunOnceId: "UnlinkDriver"; Flags: runhidden waituntilterminated
 Filename: "{app}\maestro.exe"; Parameters: "uninstall-api"; RunOnceId: "UnlinkApi"; Flags: runhidden waituntilterminated
+Filename: "{app}\maestro.exe"; Parameters: "uninstall-kdmapi"; RunOnceId: "UnlinkKdmapi"; Flags: runhidden waituntilterminated
 
 [Code]
 const
