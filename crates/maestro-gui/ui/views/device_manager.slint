@@ -17,6 +17,8 @@ import {
     Setting,
     VerticalSeparator,
     MaestroComboBox,
+    ModalOverlay,
+    ModalActions,
 } from "../widgets.slint";
 import {
     DeviceManagerState,
@@ -232,6 +234,7 @@ component DeviceComponentCard inherits MaestroCard {
 
     in property <bool> enabled: true;
     in property <string> disabled_text;
+    in property <bool> expandable: false;
 
     // The switch means different things per component: for the virtual device
     // it starts and stops a separate process, for KDMAPI it edits a config flag
@@ -245,6 +248,7 @@ component DeviceComponentCard inherits MaestroCard {
     callback switch_toggled(bool);
     callback discarded();
     callback link_clicked();
+    callback expand_clicked();
 
     VerticalLayout {
         padding: 24px;
@@ -263,6 +267,11 @@ component DeviceComponentCard inherits MaestroCard {
                 settings_text: root.settings_text;
                 disabled: !root.enabled;
                 link_clicked => { root.link_clicked(); }
+            }
+
+            if (root.expandable && root.enabled): MaestroButton {
+                icon: Icons.expand;
+                clicked => { root.expand_clicked(); }
             }
         }
 
@@ -337,7 +346,11 @@ export component DeviceManagerView inherits Rectangle {
     // The component awaiting confirmation to be unlinked or linked back.
     property <SlintComponentSummary> link_target;
 
-    property <bool> modal_open: root.remove_app_config != "" || root.link_target.config != "";
+    property <bool> apps_expanded: false;
+
+    property <bool> confirm_open: root.remove_app_config != "" || root.link_target.config != "";
+
+    property <bool> modal_open: root.confirm_open || (root.apps_expanded && !SettingsEditorState.open);
     changed modal_open => { Keyboard.view_modal = root.modal_open; }
 
     ScrollView {
@@ -526,6 +539,8 @@ export component DeviceManagerView inherits Rectangle {
                         settings_text: "";
                         switch_visible: false;
                         saveable: false;
+                        expandable: DeviceManagerState.api_apps.length > 0;
+                        expand_clicked => { root.apps_expanded = true; }
 
                         if (DeviceManagerState.api_apps.length == 0): LabelText {
                             text: "Applications that use Maestro API appear here once they connect. Each starts from the shared settings.";
@@ -551,6 +566,45 @@ export component DeviceManagerView inherits Rectangle {
                         }
                     }
                 }
+            }
+        }
+    }
+
+    if (root.apps_expanded): ModalOverlay {
+        title: "Maestro API Applications";
+        card_width: Math.min(root.width * 0.9, 1100px);
+        card_height: root.height * 0.9;
+        active: Keyboard.top_layer == self.layer && !root.confirm_open && !SettingsEditorState.open;
+        dismissed => { root.apps_expanded = false; }
+
+        scroll := ScrollView {
+            vertical-stretch: 1;
+
+            VerticalLayout {
+                alignment: start;
+
+                GridLayout {
+                    spacing: 12px;
+
+                    for app[i] in DeviceManagerState.api_apps: ApiAppCard {
+                        row: Math.floor(i / 2);
+                        col: Math.mod(i, 2);
+                        width: (scroll.visible-width - 12px) / 2;
+                        app: app;
+                        link_clicked => { root.link_target = app; }
+                        remove_clicked => {
+                            root.remove_app_config = app.config;
+                            root.remove_app_name = app.name;
+                        }
+                    }
+                }
+            }
+        }
+
+        ModalActions {
+            MaestroButton {
+                text: "Close";
+                clicked => { root.apps_expanded = false; }
             }
         }
     }
