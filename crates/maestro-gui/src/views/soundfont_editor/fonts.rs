@@ -16,12 +16,20 @@ const SOUNDFONT_FILTER: [&str; 6] = ["sf2", "SF2", "sf3", "SF3", "sfz", "SFZ"];
 pub fn setup(ui: &MainWindow, cx: &AppContext) {
     let state = SoundfontEditorState::get(ui);
 
-    state.on_browse_soundfont(|| actions::pick_file("SoundFont", &SOUNDFONT_FILTER));
-
-    state.on_soundfont_type(|path| {
-        SoundFontType::from_path(Path::new(path.as_str()))
-            .label()
-            .into()
+    let c = cx.clone();
+    state.on_pick_soundfont(move || {
+        let path = actions::pick_file("SoundFont", &SOUNDFONT_FILTER);
+        if path.is_empty() {
+            return;
+        }
+        c.with_ui(|ui| {
+            let state = SoundfontEditorState::get(ui);
+            if SoundFontType::from_path(Path::new(path.as_str())) == SoundFontType::Sfz {
+                state.set_picked_sfz(path);
+            } else {
+                state.invoke_add_soundfont(path, 0, -1);
+            }
+        });
     });
 
     let c = cx.clone();

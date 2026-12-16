@@ -29,9 +29,19 @@ export component NameEntryModal inherits ModalOverlay {
 
     card_width: 360px;
 
-    MaestroLineEdit {
+    init => { name.focus(); }
+    enter => {
+        if (root.value != "") {
+            root.confirmed(root.value);
+            root.value = "";
+            root.dismissed();
+        }
+    }
+
+    name := MaestroLineEdit {
         placeholder: root.placeholder;
         text <=> root.value;
+        accepted => { root.enter(); }
     }
 
     ModalActions {
@@ -47,13 +57,7 @@ export component NameEntryModal inherits ModalOverlay {
             text: root.confirm_text;
             primary: true;
             disabled: root.value == "";
-            clicked => {
-                if (root.value != "") {
-                    root.confirmed(root.value);
-                    root.value = "";
-                    root.dismissed();
-                }
-            }
+            clicked => { root.enter(); }
         }
     }
 }
@@ -63,8 +67,21 @@ export component ConfirmModal inherits ModalOverlay {
     in property <string> message;
     in property <string> confirm_text: "Delete";
     in property <string> cancel_text: "Cancel";
+    // False for an action invasive enough to need a deliberate click.
+    in property <bool> allow_keyboard_confirm: true;
 
     callback confirmed();
+
+    function confirm() {
+        root.confirmed();
+        root.dismissed();
+    }
+
+    enter => {
+        if (root.allow_keyboard_confirm) {
+            root.confirm();
+        }
+    }
 
     card_width: 400px;
     content_spacing: 16px;
@@ -88,10 +105,7 @@ export component ConfirmModal inherits ModalOverlay {
         MaestroButton {
             text: root.confirm_text;
             danger: true;
-            clicked => {
-                root.confirmed();
-                root.dismissed();
-            }
+            clicked => { root.confirm(); }
         }
     }
 }
@@ -259,6 +273,13 @@ export component SoundFontDetailsModal inherits ModalOverlay {
         }
     }
 
+    enter => {
+        if (root.path != "") {
+            root.confirmed(root.preset == -1 ? root.bank_offset : root.bank, root.preset);
+            root.dismissed();
+        }
+    }
+
     // The file is picked through the file dialog, so it is shown for context.
     HorizontalLayout {
         spacing: 8px;
@@ -298,6 +319,7 @@ export component SoundFontDetailsModal inherits ModalOverlay {
                         value: root.bank_offset;
                         enabled: root.preset == -1;
                         edited(v) => { root.bank_offset = v; }
+                        accepted => { root.enter(); }
                     }
                 }
             }
@@ -337,6 +359,7 @@ export component SoundFontDetailsModal inherits ModalOverlay {
                                     root.preset = 0;
                                 }
                             }
+                            accepted => { root.enter(); }
                         }
                     }
 
@@ -367,12 +390,7 @@ export component SoundFontDetailsModal inherits ModalOverlay {
             text: root.editing ? "Save Changes" : "Add SoundFont";
             primary: true;
             disabled: root.path == "";
-            clicked => {
-                if (root.path != "") {
-                    root.confirmed(root.preset == -1 ? root.bank_offset : root.bank, root.preset);
-                    root.dismissed();
-                }
-            }
+            clicked => { root.enter(); }
         }
     }
 }

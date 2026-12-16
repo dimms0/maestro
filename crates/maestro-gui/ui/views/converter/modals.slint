@@ -158,6 +158,7 @@ export component ArchivePickerModal inherits ModalOverlay {
     content_spacing: 16px;
 
     dismissed => { RendererState.close_archive_picker(false); }
+    enter => { RendererState.close_archive_picker(true); }
 
     LabelText {
         text: RendererState.archive_path;
@@ -186,7 +187,7 @@ export component ArchivePickerModal inherits ModalOverlay {
         MaestroButton {
             text: "Queue";
             primary: true;
-            clicked => { RendererState.close_archive_picker(true); }
+            clicked => { root.enter(); }
         }
     }
 }

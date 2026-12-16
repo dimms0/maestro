@@ -5,7 +5,10 @@ use slint::{ComponentHandle, Global};
 use crate::{
     AppState, MainWindow, RendererState, SettingsEditorState, SoundfontEditorState, StandaloneMode,
     Tab,
-    app::{AppContext, quit},
+    app::{
+        AppContext, quit,
+        shortcuts::{self, Shortcut},
+    },
     errors,
     state::AppData,
     sync::sync_sflist_to_slint,
@@ -19,6 +22,7 @@ pub fn setup(ui: &MainWindow, cx: &AppContext) {
     use slint::winit_030::{EventResult, WinitWindowAccessor, winit};
 
     let cx = cx.clone();
+    let mut mods = winit::keyboard::ModifiersState::empty();
     ui.window().on_winit_window_event(move |_window, event| {
         match event {
             winit::event::WindowEvent::DroppedFile(path) => {
@@ -26,6 +30,23 @@ pub fn setup(ui: &MainWindow, cx: &AppContext) {
             }
             winit::event::WindowEvent::CloseRequested if quit::intercept_close(&cx) => {
                 return EventResult::PreventDefault;
+            }
+            winit::event::WindowEvent::ModifiersChanged(m) => mods = m.state(),
+            winit::event::WindowEvent::KeyboardInput {
+                event,
+                is_synthetic: false,
+                ..
+            } if event.state.is_pressed() => {
+                if let Some(shortcut) =
+                    Shortcut::from_key(mods, &event.logical_key, event.physical_key)
+                {
+                    if !event.repeat {
+                        // Deferred: some of these open a blocking file dialog.
+                        let ui = cx.ui.clone();
+                        let _ = ui.upgrade_in_event_loop(move |ui| shortcuts::run(&ui, shortcut));
+                    }
+                    return EventResult::PreventDefault;
+                }
             }
             _ => {}
         }

@@ -7,9 +7,14 @@ import { MaestroIcon, Icons } from "../widgets/icons.slint";
 export component UpdateAvailableModal inherits ModalOverlay {
     title: "Update available";
     card_width: 400px;
+    layer: 3;
     content_spacing: 16px;
 
     dismissed => { AppState.update_available = ""; }
+    enter => {
+        AppState.update_available = "";
+        AppState.open_update_page();
+    }
 
     LabelText {
         text: "A newer version of Maestro is available:";
@@ -40,16 +45,13 @@ export component UpdateAvailableModal inherits ModalOverlay {
     ModalActions {
         MaestroButton {
             text: "Later";
-            clicked => { AppState.update_available = ""; }
+            clicked => { root.dismissed(); }
         }
 
         MaestroButton {
             text: "Open download page";
             primary: true;
-            clicked => {
-                AppState.update_available = "";
-                AppState.open_update_page();
-            }
+            clicked => { root.enter(); }
         }
     }
 }

@@ -2,6 +2,7 @@ import { Theme } from "../theme.slint";
 import { MaestroButton, MaestroCard } from "controls.slint";
 import { TitleText, LabelText, BodyText } from "text.slint";
 import { MaestroSwitch } from "../widgets/inputs.slint";
+import { FocusTrap } from "focus.slint";
 
 // A titled card wrapper, for consistent section styling across every editor.
 export component SectionCard inherits MaestroCard {
@@ -40,9 +41,10 @@ export component Field inherits VerticalLayout {
 // Full-window dimming backdrop with a centred card. Every modal in the app is
 // built from this, so they all dismiss, dim and centre the same way.
 //
-// Clicking the backdrop calls `dismissed()` unless `dismissable` is false;
-// clicks inside the card are absorbed so they never fall through.
-export component ModalOverlay inherits Rectangle {
+// Clicking the backdrop or pressing Esc calls `dismissed()` unless
+// `dismissable` is false; clicks inside the card are absorbed so they never
+// fall through. A modal handles `enter` to give Enter its default action.
+export component ModalOverlay inherits FocusTrap {
     in property <string> title;
     in property <length> card_width: 360px;
     // 0 sizes the card to its content.
@@ -57,12 +59,14 @@ export component ModalOverlay inherits Rectangle {
     z: 100;
     background: root.backdrop;
 
-    TouchArea {
-        clicked => {
-            if (root.dismissable) {
-                root.dismissed();
-            }
+    escape => {
+        if (root.dismissable) {
+            root.dismissed();
         }
+    }
+
+    TouchArea {
+        clicked => { root.escape(); }
     }
 
     Rectangle {

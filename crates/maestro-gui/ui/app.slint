@@ -16,6 +16,7 @@ import {
     DeviceManagerState,
     SystemIntegrationState,
     ErrorState,
+    Keyboard,
 } from "globals.slint";
 import { WelcomeView } from "views/welcome.slint";
 import { SoundfontEditorView } from "views/soundfont_editor.slint";
@@ -55,6 +56,7 @@ export {
     DeviceManagerState,
     SystemIntegrationState,
     ErrorState,
+    Keyboard,
 }
 
 // One entry in the top navigation bar. Keyboard reachable: Tab moves focus,
@@ -209,6 +211,10 @@ export component MainWindow inherits Window {
 
     callback exit_app();
 
+    // A dropped file can switch tabs under a view's modal, closing it.
+    property <Tab> active_tab: AppState.active_tab;
+    changed active_tab => { Keyboard.view_modal = false; }
+
     background: Theme.bg_main;
 
     if (!is_error): VerticalLayout {
@@ -261,6 +267,7 @@ export component MainWindow inherits Window {
         title: dialog.title;
         message: dialog.message;
         stack_offset: idx * 16px;
+        topmost: idx == ErrorState.dialogs.length - 1;
         dismiss => { ErrorState.dismiss(dialog.id); }
     }
 

@@ -10,8 +10,9 @@ import {
     BodyText,
     LabelText,
     Icons,
+    FocusTrap,
 } from "../widgets.slint";
-import { DeviceManagerState, SettingsEditorState } from "../globals.slint";
+import { DeviceManagerState, Keyboard, SettingsEditorState } from "../globals.slint";
 import { SettingsPage } from "../enums.slint";
 import {
     GeneralSection,
@@ -137,7 +138,7 @@ component AudioPage inherits VerticalLayout {
 // `SettingsEditorState.current_config`, which the Rust side derives from the
 // component's profile — this view never needs to know which component it is
 // showing.
-export component SettingsEditor inherits Rectangle {
+export component SettingsEditor inherits FocusTrap {
     // True when the editor owns the whole window (`edit-config` mode) rather
     // than being hosted in the modal overlay.
     in property <bool> standalone: false;
@@ -168,6 +169,16 @@ export component SettingsEditor inherits Rectangle {
 
     property <bool> viewing_shared: root.standalone && SettingsEditorState.current_config.config == "shared";
     property <bool> confirm_link: false;
+    changed confirm_link => { Keyboard.view_modal = root.confirm_link; }
+
+    active: Keyboard.top_layer == root.layer && !root.confirm_link;
+    escape => {
+        if (!root.standalone) {
+            SettingsEditorState.close();
+        }
+    }
+    // The focused control can go away with its page.
+    changed page => { root.grab(); }
 
     background: Theme.bg_main;
 

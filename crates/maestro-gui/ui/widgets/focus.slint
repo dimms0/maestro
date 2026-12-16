@@ -1,0 +1,55 @@
+import { Keyboard } from "../globals.slint";
+
+// Base of everything that covers the window: takes the keyboard focus while it
+// is on top and reports Esc and Enter.
+export component FocusTrap inherits Rectangle {
+    // See `Keyboard.top_layer`.
+    in property <int> layer: 0;
+    in property <bool> active: Keyboard.top_layer == root.layer;
+
+    callback escape();
+    callback enter();
+
+    public function grab() {
+        if (root.active) {
+            scope.focus();
+        }
+    }
+
+    init => { root.grab(); }
+    changed active => { root.grab(); }
+
+    // Esc and Enter only arrive while the focus is inside, so tabbing out of
+    // either end comes back.
+    FocusScope {
+        width: 0;
+        focus-gained => { scope.focus(); }
+    }
+
+    scope := FocusScope {
+        focus-on-click: false;
+        focus-on-tab-navigation: false;
+
+        key-pressed(event) => {
+            if (event.text != Key.Escape && event.text != Key.Return) {
+                return reject;
+            }
+            // Held down, one press must not also answer the next modal.
+            if (!event.repeat) {
+                if (event.text == Key.Escape) {
+                    root.escape();
+                } else {
+                    root.enter();
+                }
+            }
+            accept
+        }
+
+        @children
+    }
+
+    FocusScope {
+        width: 0;
+        focus-gained => { scope.focus(); }
+    }
+}

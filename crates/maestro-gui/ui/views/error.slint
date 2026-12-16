@@ -10,17 +10,26 @@ import {
     ModalActions,
     Icons,
     MaestroIcon,
+    FocusTrap,
 } from "../widgets.slint";
+import { Keyboard } from "../globals.slint";
 
 // Non-fatal, dismissible error dialog. Unlike `ErrorView` (which is the
 // full-window fatal panic screen), this is a modal overlay meant to sit on top
 // of the normal UI and be closed by the user without quitting the app. Multiple
 // instances stack with a small offset via `stack_offset`.
-export component ErrorDialog inherits Rectangle {
+export component ErrorDialog inherits FocusTrap {
     in property <string> title: "Error";
     in property <string> message: "";
     in property <length> stack_offset: 0px;
+    // Whether this is the newest dialog of the stack.
+    in property <bool> topmost: true;
     callback dismiss();
+
+    layer: 1;
+    active: Keyboard.top_layer == root.layer && root.topmost;
+    escape => { root.dismiss(); }
+    enter => { root.dismiss(); }
 
     // Dim + swallow all interaction with whatever is underneath.
     background: Theme.overlay;

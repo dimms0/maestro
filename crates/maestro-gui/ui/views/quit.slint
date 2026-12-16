@@ -6,18 +6,22 @@ import { AppState, RendererState } from "../globals.slint";
 
 // The three prompts the close-request gate can raise, one per `QuitStage`.
 //
-// None of them is dismissable by clicking the backdrop: the whole point is that
-// closing the window stops being something that happens by accident, so the
-// user has to pick one of the offered outcomes. Every outcome ends in a Rust
-// callback rather than in a local `hide()`, because only Rust knows whether
-// answering one question uncovers another.
+// Dismissing one calls the close off. Every outcome ends in a Rust callback
+// rather than in a local `hide()`, because only Rust knows whether answering
+// one question uncovers another.
+component QuitModal inherits ModalOverlay {
+    layer: 4;
+    dismissed => { AppState.cancel_quit(); }
+}
 
 // Shown when a conversion run is still going.
-export component RenderQuitModal inherits ModalOverlay {
+export component RenderQuitModal inherits QuitModal {
     title: "Rendering in progress";
     card_width: 460px;
     content_spacing: 16px;
-    dismissable: false;
+    dismissable: !RendererState.is_cancelling;
+
+    enter => { root.escape(); }
 
     LabelText {
         text: AppState.quit_prompt_detail;
@@ -46,11 +50,12 @@ export component RenderQuitModal inherits ModalOverlay {
 }
 
 // Shown when an editor holds edits that were never written to disk.
-export component UnsavedQuitModal inherits ModalOverlay {
+export component UnsavedQuitModal inherits QuitModal {
     title: "Unsaved changes";
     card_width: 480px;
     content_spacing: 12px;
-    dismissable: false;
+
+    enter => { AppState.save_and_quit(); }
 
     LabelText {
         text: AppState.quit_prompt_detail;
@@ -74,17 +79,23 @@ export component UnsavedQuitModal inherits ModalOverlay {
         MaestroButton {
             text: "Save & Quit";
             primary: true;
-            clicked => { AppState.save_and_quit(); }
+            clicked => { root.enter(); }
         }
     }
 }
 
 // Shown when the window is closed with the daemon still running.
-export component QuitConfirmModal inherits ModalOverlay {
+export component QuitConfirmModal inherits QuitModal {
     title: "Maestro is still running";
     card_width: 460px;
     content_spacing: 12px;
-    dismissable: false;
+    dismissable: !AppState.quit_busy;
+
+    enter => {
+        if (!AppState.quit_busy) {
+            AppState.quit_keep_running();
+        }
+    }
 
     LabelText {
         text: AppState.quit_prompt_detail;
@@ -118,7 +129,7 @@ export component QuitConfirmModal inherits ModalOverlay {
         if (!AppState.quit_busy): MaestroButton {
             text: "Keep running";
             primary: true;
-            clicked => { AppState.quit_keep_running(); }
+            clicked => { root.enter(); }
         }
     }
 }

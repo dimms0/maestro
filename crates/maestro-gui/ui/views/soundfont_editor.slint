@@ -8,7 +8,7 @@ import {
     EditorActionBar,
     Icons,
 } from "../widgets.slint";
-import { SoundfontEditorState } from "../globals.slint";
+import { Keyboard, SoundfontEditorState } from "../globals.slint";
 import { NameEntryAction } from "../enums.slint";
 import { SflistSidebar } from "soundfont_editor/sidebar.slint";
 import { SublistBar } from "soundfont_editor/sublists.slint";
@@ -66,6 +66,24 @@ export component SoundfontEditorView inherits Rectangle {
     property <int> modal_preset: -1;
 
     property <bool> show_help_modal: false;
+
+    property <bool> modal_open: root.show_name_modal || root.show_delete_confirm
+        || root.show_soundfont_modal || root.show_help_modal;
+    changed modal_open => { Keyboard.view_modal = root.modal_open; }
+
+    property <string> picked_sfz: SoundfontEditorState.picked_sfz;
+    changed picked_sfz => {
+        if (root.picked_sfz != "") {
+            root.edit_soundfont_idx = -1;
+            root.modal_path = root.picked_sfz;
+            root.modal_sf_type = "SFZ";
+            root.modal_bank_offset = 0;
+            root.modal_bank = 0;
+            root.modal_preset = 0;
+            root.show_soundfont_modal = true;
+            SoundfontEditorState.picked_sfz = "";
+        }
+    }
 
     function open_name_modal(action: NameEntryAction, value: string) {
         root.name_action = action;
@@ -158,15 +176,6 @@ export component SoundfontEditorView inherits Rectangle {
                     }
 
                     if (SoundfontEditorState.selected_sublist_index >= 0): SoundFontTable {
-                        add_requested(path, sf_type) => {
-                            root.edit_soundfont_idx = -1;
-                            root.modal_path = path;
-                            root.modal_sf_type = sf_type;
-                            root.modal_bank_offset = 0;
-                            root.modal_bank = 0;
-                            root.modal_preset = 0;
-                            root.show_soundfont_modal = true;
-                        }
                         edit_requested(idx, enabled, path, sf_type, bank, preset) => {
                             root.edit_soundfont_idx = idx;
                             root.edit_soundfont_enabled = enabled;

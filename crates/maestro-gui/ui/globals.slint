@@ -164,8 +164,10 @@ export global SoundfontEditorState {
     callback save_current();
     callback discard_current();
     callback exit_standalone();
-    callback browse_soundfont() -> string;
-    callback soundfont_type(string) -> string;
+    // Asks for a file and adds it, or sets `picked_sfz` if it is an SFZ, which
+    // needs a bank and preset first.
+    callback pick_soundfont();
+    in-out property <string> picked_sfz;
     callback create_sflist(string);
     callback delete_sflist(int);
     callback rename_sflist(int, string);
@@ -355,4 +357,16 @@ export global SystemIntegrationState {
 export global ErrorState {
     in-out property <[SlintErrorDialog]> dialogs;
     callback dismiss(int);
+}
+
+// What the keyboard shortcuts and modals need to know about each other.
+export global Keyboard {
+    // The modal layer on top, following the stacking order in app.slint: 0 is
+    // the settings editor and the modals inside the views.
+    out property <int> top_layer: AppState.quit_stage != QuitStage.idle ? 4
+        : AppState.combined && AppState.update_available != "" ? 3
+        : AppState.combined && AppState.active_tab != Tab.system && SystemIntegrationState.startup_issue ? 2
+        : ErrorState.dialogs.length > 0 ? 1 : 0;
+    // A view has one of its own modals up, so shortcuts must not act under it.
+    in-out property <bool> view_modal: false;
 }

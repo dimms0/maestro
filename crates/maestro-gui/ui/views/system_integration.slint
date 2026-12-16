@@ -11,7 +11,7 @@ import {
     LabelText,
     Icons,
 } from "../widgets.slint";
-import { SystemIntegrationState } from "../globals.slint";
+import { Keyboard, SystemIntegrationState } from "../globals.slint";
 import {
     IntegrationStatus,
     ServiceAction,
@@ -110,6 +110,7 @@ export component SystemIntegrationView inherits Rectangle {
     background: Theme.bg_main;
 
     property <bool> confirm_replace: false;
+    changed confirm_replace => { Keyboard.view_modal = root.confirm_replace; }
 
     ScrollView {
         VerticalLayout {
@@ -423,6 +424,7 @@ export component SystemIntegrationView inherits Rectangle {
         title: "Replace OmniMIDI?";
         message: "WARNING: This modifies another program's files in your system folders and can break OmniMIDI. Uninstalling OmniMIDI first is strongly recommended. Only use this action on an incomplete uninstall.\n\nOmniMIDI's libraries will be renamed to .bak files and Maestro's will take their place. Every application that uses OmniMIDI will get Maestro instead. Applications that are already running keep using OmniMIDI until they are restarted.\n\nMaestro will not undo this: to get OmniMIDI back, you will have to rename the files yourself or reinstall it.";
         confirm_text: "Replace OmniMIDI";
+        allow_keyboard_confirm: false;
         dismissed => { root.confirm_replace = false; }
         confirmed => { SystemIntegrationState.kdmapi_replace(); }
     }

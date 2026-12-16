@@ -20,6 +20,7 @@ import {
 } from "../widgets.slint";
 import {
     DeviceManagerState,
+    Keyboard,
     SettingsEditorState,
     SystemIntegrationState,
 } from "../globals.slint";
@@ -335,6 +336,9 @@ export component DeviceManagerView inherits Rectangle {
     property <string> remove_app_name;
     // The component awaiting confirmation to be unlinked or linked back.
     property <SlintComponentSummary> link_target;
+
+    property <bool> modal_open: root.remove_app_config != "" || root.link_target.config != "";
+    changed modal_open => { Keyboard.view_modal = root.modal_open; }
 
     ScrollView {
         VerticalLayout {

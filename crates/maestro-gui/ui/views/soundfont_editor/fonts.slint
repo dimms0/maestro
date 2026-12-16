@@ -23,18 +23,12 @@ import { GmInstruments } from "modals.slint";
 // grab, `drag_current_idx` the slot the dragged SoundFont has travelled to so
 // far, drawn as an empty placeholder.
 export component SoundFontTable inherits MaestroCard {
-    // Opens the bank/preset dialog for a newly picked file (SFZ only).
-    callback add_requested(string, string); // (path, sf_type)
     // Opens the bank/preset dialog for an existing row.
     callback edit_requested(int, bool, string, string, int, int); // (index, enabled, path, sf_type, bank, preset)
 
     property <int> drag_origin_idx: -1;
     property <int> drag_current_idx: -1;
     property <length> row_pitch: 56px; // 48px row height + 8px list spacing
-
-    // Scratch state for the file picker, which cannot return into a local.
-    property <string> picked_path;
-    property <string> picked_type;
 
     VerticalLayout {
         padding: 16px;
@@ -54,21 +48,7 @@ export component SoundFontTable inherits MaestroCard {
                 icon: Icons.plus;
                 text: "Add SoundFont";
                 primary: true;
-                clicked => {
-                    root.picked_path = SoundfontEditorState.browse_soundfont();
-                    if (root.picked_path != "") {
-                        root.picked_type = SoundfontEditorState.soundfont_type(root.picked_path);
-                        // Only SFZ needs a bank/preset before it can be added;
-                        // SF2/SF3 go straight in with "all presets".
-                        if (root.picked_type == "SFZ") {
-                            root.add_requested(root.picked_path, root.picked_type);
-                        } else {
-                            SoundfontEditorState.add_soundfont(root.picked_path, 0, -1);
-                        }
-                        root.picked_path = "";
-                        root.picked_type = "";
-                    }
-                }
+                clicked => { SoundfontEditorState.pick_soundfont(); }
             }
         }
 

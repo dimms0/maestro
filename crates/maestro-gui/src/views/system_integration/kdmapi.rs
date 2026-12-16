@@ -2,7 +2,9 @@ use maestro_core::paths;
 
 use crate::{
     InstallAction, IntegrationStatus, SlintIntegrationItem,
-    privileged::{self, INSTALL_KDMAPI, KDMAPI_FILENAME, KDMAPI_FOREIGN, REPLACE_KDMAPI, UNINSTALL_KDMAPI},
+    privileged::{
+        self, INSTALL_KDMAPI, KDMAPI_FILENAME, KDMAPI_FOREIGN, REPLACE_KDMAPI, UNINSTALL_KDMAPI,
+    },
 };
 
 pub struct KdmapiState {
@@ -31,7 +33,10 @@ pub fn probe() -> KdmapiState {
         return KdmapiState {
             item: item(
                 "Owned by OmniMIDI",
-                format!("{KDMAPI_FOREIGN}\n\nFiles from OmniMIDI:\n{}", foreign.join("\n")),
+                format!(
+                    "{KDMAPI_FOREIGN}\n\nFiles from OmniMIDI:\n{}",
+                    foreign.join("\n")
+                ),
                 IntegrationStatus::Warning,
             ),
             blocked: true,
@@ -92,5 +97,8 @@ pub fn act(action: InstallAction) -> Result<(), String> {
 }
 
 pub fn replace() -> Result<(), String> {
-    privileged::task("Replacing OmniMIDI", privileged::elevate_self(REPLACE_KDMAPI))
+    privileged::task(
+        "Replacing OmniMIDI",
+        privileged::elevate_self(REPLACE_KDMAPI),
+    )
 }

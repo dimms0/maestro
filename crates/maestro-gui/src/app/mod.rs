@@ -1,5 +1,6 @@
 mod panic;
 mod quit;
+mod shortcuts;
 mod startup;
 mod window_events;
 

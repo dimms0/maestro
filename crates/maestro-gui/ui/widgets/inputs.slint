@@ -13,7 +13,9 @@ export component MaestroLineEdit inherits Rectangle {
     in property <bool> invalid: false;
 
     callback edited(string);
+    callback accepted();
 
+    forward-focus: input;
     border-radius: 6px;
     border-width: 1px;
     border-color: root.invalid
@@ -63,6 +65,7 @@ export component MaestroLineEdit inherits Rectangle {
         font-size: 14px;
         single-line: true;
         edited => { root.edited(self.text); }
+        accepted => { root.accepted(); }
     }
 }
 
@@ -413,6 +416,7 @@ export component MaestroSpinBox inherits Rectangle {
     in property <float> value;
 
     callback edited(float);
+    callback accepted();
 
     pure function scale() -> float {
         return Math.pow(10, root.decimals);
@@ -501,7 +505,10 @@ export component MaestroSpinBox inherits Rectangle {
             // matching how the settings views expect to receive edits;
             // unparsable text reads as 0 and is then clamped like any other value.
             edited => { root.edited(root.normalized(self.text.to-float())); }
-            accepted => { root.commit(self.text.to-float()); }
+            accepted => {
+                root.commit(self.text.to-float());
+                root.accepted();
+            }
         }
 
         step_up := Rectangle {

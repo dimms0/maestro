@@ -7,9 +7,14 @@ import { Tab } from "../enums.slint";
 export component StartupIssueModal inherits ModalOverlay {
     title: "Maestro needs attention";
     card_width: 420px;
+    layer: 2;
     content_spacing: 16px;
 
     dismissed => { SystemIntegrationState.startup_issue = false; }
+    enter => {
+        SystemIntegrationState.startup_issue = false;
+        AppState.active_tab = Tab.system;
+    }
 
     LabelText {
         text: "The virtual device service or an audio library isn't installed correctly.";
@@ -27,10 +32,7 @@ export component StartupIssueModal inherits ModalOverlay {
         MaestroButton {
             text: "Review";
             primary: true;
-            clicked => {
-                SystemIntegrationState.startup_issue = false;
-                AppState.active_tab = Tab.system;
-            }
+            clicked => { root.enter(); }
         }
     }
 }
