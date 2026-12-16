@@ -35,6 +35,17 @@ pub struct AlsaBackend {
 
 impl AlsaBackend {
     pub fn new(spec: &DeviceSpec, gate: SharedGate) -> Result<Self, DaemonError> {
+        // at login we can start before logind grants access to the
+        // sequencer so retry for up to 5 s
+        for _ in 0..20 {
+            match std::fs::File::open("/dev/snd/seq") {
+                Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => {
+                    std::thread::sleep(Duration::from_millis(250))
+                }
+                _ => break,
+            }
+        }
+
         let shutdown = Arc::new(AtomicBool::new(false));
         let mut description = Vec::new();
         let devices_connected = Arc::new(AtomicBool::new(false));
