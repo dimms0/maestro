@@ -116,6 +116,7 @@ export component MaestroMarqueeText inherits Rectangle {
     in property <string> hover_text: text;
     in property <color> text_color: Theme.text_primary;
     in property <length> text_font_size: 14px;
+    in property <int> text_font_weight: 400;
 
     // Keep the scrolling text clipped to the visible box.
     clip: true;
@@ -152,6 +153,7 @@ export component MaestroMarqueeText inherits Rectangle {
         font-size: root.text_font_size;
         vertical-alignment: center;
         height: root.height;
+        font-weight: root.text_font_weight;
         // Fit-and-elide when idle; natural width so it can scroll on hover.
         width: root.hovered ? self.preferred-width : root.width;
         overflow: root.hovered ? TextOverflow.clip : TextOverflow.elide;
@@ -193,6 +195,7 @@ export component SelectableMessage inherits Rectangle {
     scroll := ScrollView {
         VerticalLayout {
             padding: 12px;
+
             input := TextInput {
                 width: scroll.visible-width - 24px;
                 text: root.text;

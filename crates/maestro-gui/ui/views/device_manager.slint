@@ -19,6 +19,7 @@ import {
     MaestroComboBox,
     ModalOverlay,
     ModalActions,
+    MaestroMarqueeText,
 } from "../widgets.slint";
 import {
     DeviceManagerState,
@@ -61,10 +62,11 @@ component StatsRow inherits MaestroCard {
                     : Theme.text_disabled;
             }
 
-            TitleText {
+            MaestroMarqueeText {
                 text: root.stats.name == "" ? "N/A" : root.stats.name;
-                color: root.stats.state == 2 ? Theme.text_primary : Theme.text_secondary;
-                overflow: elide;
+                text_color: root.stats.state == 2 ? Theme.text_primary : Theme.text_secondary;
+                text_font_size: 16px;
+                text_font_weight: 700;
                 horizontal-stretch: 1;
             }
 
