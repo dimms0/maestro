@@ -323,7 +323,7 @@ export global SystemIntegrationState {
 
     in-out property <SlintIntegrationItem> kdmapi;
     // True when a non-Maestro OmniMIDI owns the system library: the install and
-    // uninstall actions are withheld until the user removes it.
+    // uninstall actions are withheld until the user removes or replaces it.
     in-out property <bool> kdmapi_blocked;
 
     in-out property <SlintIntegrationItem> api;
@@ -342,6 +342,8 @@ export global SystemIntegrationState {
     callback set_notifications(bool);
     callback driver_action(ServiceAction);
     callback kdmapi_action(InstallAction);
+    // Renames OmniMIDI's libraries and links Maestro's in their place.
+    callback kdmapi_replace();
     callback api_action(InstallAction);
     callback library_action(int, LibraryAction);
 }

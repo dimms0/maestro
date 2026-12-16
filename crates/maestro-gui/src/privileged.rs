@@ -10,6 +10,7 @@ use maestro_core::paths;
 
 pub const INSTALL_KDMAPI: &str = "install-kdmapi";
 pub const UNINSTALL_KDMAPI: &str = "uninstall-kdmapi";
+pub const REPLACE_KDMAPI: &str = "replace-kdmapi";
 pub const INSTALL_API: &str = "install-api";
 pub const UNINSTALL_API: &str = "uninstall-api";
 #[cfg(windows)]
@@ -171,6 +172,14 @@ pub fn kdmapi_links() -> Vec<(Option<PathBuf>, PathBuf)> {
     links
 }
 
+pub fn foreign_kdmapi() -> Vec<PathBuf> {
+    kdmapi_links()
+        .into_iter()
+        .map(|(_, target)| target)
+        .filter(|t| is_present(t) && !is_maestro_lib(t))
+        .collect()
+}
+
 // Unlike Path::exists, this also sees a link whose source is gone
 pub fn is_present(path: &Path) -> bool {
     fs::symlink_metadata(path).is_ok()
@@ -282,6 +291,33 @@ fn unlink(
     Ok(())
 }
 
+fn set_aside(path: &Path) -> Result<(), String> {
+    let mut n = 1;
+    let mut backup = path.with_extension("bak-1");
+    while is_present(&backup) {
+        n += 1;
+        backup = path.with_extension(format!("bak-{n}"));
+    }
+    fs::rename(path, &backup).map_err(|e| {
+        step(
+            format!("Renaming {} to {}", path.display(), backup.display()),
+            e,
+        )
+    })
+}
+
+fn replace_kdmapi() -> Result<(), String> {
+    let links = kdmapi_links();
+    // Checked before link() does, so OmniMIDI is not moved with nothing to replace it
+    if let Some((None, target)) = links.first() {
+        return Err(not_found(target));
+    }
+    for target in foreign_kdmapi() {
+        set_aside(&target)?;
+    }
+    link(links, is_maestro_lib, KDMAPI_FOREIGN)
+}
+
 fn unlink_kdmapi() -> Result<(), String> {
     let result = unlink(kdmapi_links(), is_maestro_lib, KDMAPI_FOREIGN);
     #[cfg(windows)]
@@ -317,6 +353,7 @@ pub fn handle(args: &[String]) -> Option<i32> {
     let result = match args.get(1).map(String::as_str)? {
         INSTALL_KDMAPI => link(kdmapi_links(), is_maestro_lib, KDMAPI_FOREIGN),
         UNINSTALL_KDMAPI => unlink_kdmapi(),
+        REPLACE_KDMAPI => replace_kdmapi(),
         INSTALL_API => link(api_links(), is_maestro_api, API_FOREIGN),
         UNINSTALL_API => unlink(api_links(), is_maestro_api, API_FOREIGN),
         #[cfg(windows)]

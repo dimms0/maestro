@@ -178,6 +178,11 @@ pub fn setup(ui: &MainWindow) {
         move |action| run(&weak, move || kdmapi::act(action))
     });
 
+    state.on_kdmapi_replace({
+        let weak = weak.clone();
+        move || run(&weak, kdmapi::replace)
+    });
+
     state.on_api_action({
         let weak = weak.clone();
         move |action| run(&weak, move || api::act(action))
