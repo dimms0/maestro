@@ -29,13 +29,22 @@ struct Snapshot {
     libraries: Vec<SlintLibraryItem>,
 }
 
-fn probe() -> Snapshot {
+fn probe(step: impl Fn(&'static str)) -> Snapshot {
+    step("Checking the Maestro service…");
     let service = service::probe();
+    step("Checking KDMAPI…");
     let kdmapi = kdmapi::probe();
     #[cfg(windows)]
-    let (driver, driver_installed) = driver::probe();
+    let (driver, driver_installed) = {
+        step("Checking the driver…");
+        driver::probe()
+    };
     #[cfg(not(windows))]
     let (driver, driver_installed) = (SlintIntegrationItem::default(), true);
+    step("Checking the Maestro API…");
+    let api = api::probe();
+    step("Checking audio libraries…");
+    let libraries = libraries::probe();
 
     Snapshot {
         service: service.item,
@@ -45,8 +54,8 @@ fn probe() -> Snapshot {
         driver_installed,
         kdmapi: kdmapi.item,
         kdmapi_blocked: kdmapi.blocked,
-        api: api::probe(),
-        libraries: libraries::probe(),
+        api,
+        libraries,
     }
 }
 
@@ -77,7 +86,9 @@ fn run(
     let Some(ui) = weak.upgrade() else {
         return;
     };
-    SystemIntegrationState::get(&ui).set_busy(true);
+    let state = SystemIntegrationState::get(&ui);
+    state.set_step("Applying changes…".into());
+    state.set_busy(true);
 
     let weak = weak.clone();
     thread::spawn(move || {
@@ -85,7 +96,12 @@ fn run(
         let mut failure = catch_unwind(AssertUnwindSafe(action))
             .unwrap_or_else(|_| Err("The action stopped unexpectedly.".to_string()))
             .err();
-        let snapshot = catch_unwind(AssertUnwindSafe(probe)).ok();
+        let step = |text: &'static str| {
+            let _ = weak.upgrade_in_event_loop(move |ui| {
+                SystemIntegrationState::get(&ui).set_step(text.into());
+            });
+        };
+        let snapshot = catch_unwind(AssertUnwindSafe(|| probe(step))).ok();
         if snapshot.is_none() && failure.is_none() {
             failure = Some("Checking the installed components stopped unexpectedly.".to_string());
         }

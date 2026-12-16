@@ -307,6 +307,7 @@ export global DeviceManagerState {
 export global SystemIntegrationState {
     in-out property <bool> windows: false;
     in-out property <bool> busy: false;
+    in-out property <string> step;
 
     in-out property <SlintIntegrationItem> service;
     // Installed and usable. Whether it is *running* lives in
