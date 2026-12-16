@@ -89,6 +89,8 @@ extract_to() {
         bsdtar -xf "$1" -C "$2"
     elif tar --version 2>/dev/null | grep -qi 'bsdtar\|libarchive'; then
         tar -xf "$1" -C "$2"
+    elif [ -f "${SYSTEMROOT:-}/System32/tar.exe" ]; then
+        "$SYSTEMROOT/System32/tar.exe" -xf "$1" -C "$2"
     else
         echo "error: need unzip (or a libarchive tar) to unpack $1" >&2
         return 1
