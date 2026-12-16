@@ -30,7 +30,8 @@ jobs:
         if: runner.os == 'Windows'
         shell: bash
         run: |
-          curl -fsSL -o "$RUNNER_TEMP/asio.zip" https://www.steinberg.net/asiosdk
+          # Pinned: asio-sys 0.4.0 lacks the include path that SDK 2.3.5 needs.
+          curl -fsSL -o "$RUNNER_TEMP/asio.zip" https://download.steinberg.net/sdk_downloads/ASIO-SDK_2.3.4_2025-10-15.zip
           mkdir "$RUNNER_TEMP/asio" && "$SYSTEMROOT/System32/tar.exe" -xf "$RUNNER_TEMP/asio.zip" -C "$RUNNER_TEMP/asio"
           echo "CPAL_ASIO_DIR=$(cygpath -m "$(echo "$RUNNER_TEMP"/asio/*/)")" >> "$GITHUB_ENV"
       - uses: Swatinem/rust-cache@v2
