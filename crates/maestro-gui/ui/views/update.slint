@@ -1,12 +1,15 @@
+import { ScrollView } from "std-widgets.slint";
 import { ModalOverlay, ModalActions } from "../widgets/layout.slint";
 import { LabelText, BodyText } from "../widgets/text.slint";
 import { MaestroButton } from "../widgets/controls.slint";
 import { AppState } from "../globals.slint";
 import { MaestroIcon, Icons } from "../widgets/icons.slint";
+import { MaestroCard, SelectableMessage } from "../widgets.slint";
+import { Theme } from "../theme.slint";
 
 export component UpdateAvailableModal inherits ModalOverlay {
     title: "Update available";
-    card_width: 400px;
+    card_width: 480px;
     layer: 3;
     content_spacing: 16px;
 
@@ -39,6 +42,59 @@ export component UpdateAvailableModal inherits ModalOverlay {
 
         BodyText {
             text: AppState.update_available;
+        }
+    }
+
+    property <bool> notes_open: false;
+
+    if AppState.update_notes != @markdown(""): MaestroCard {
+        background: Theme.bg_input;
+
+        VerticalLayout {
+            padding: 8px;
+            spacing: 16px;
+
+            Rectangle {
+                notes_touch := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { root.notes_open = !root.notes_open; }
+                }
+
+                HorizontalLayout {
+                    spacing: 6px;
+
+                    MaestroIcon {
+                        source: Icons.chevron_down;
+                        size: 12px;
+                        transform-rotation: root.notes_open ? 0deg : -90deg;
+                        y: (parent.height - self.height) / 2;
+                    }
+
+                    LabelText {
+                        text: "Change log";
+                        font-size: 13px;
+                        color: notes_touch.has-hover ? Theme.text_primary : Theme.text_secondary;
+                        horizontal-stretch: 1;
+                    }
+                }
+            }
+
+            if root.notes_open: notes_scroll := ScrollView {
+                height: 250px;
+
+                VerticalLayout {
+                    padding: 12px;
+
+                    StyledText {
+                        width: notes_scroll.visible-width - 24px;
+                        text: AppState.update_notes;
+                        default-color: Theme.text_primary;
+                        default-font-family: Theme.font;
+                        default-font-size: 14px;
+                        link-color: Theme.border_focus;
+                    }
+                }
+            }
         }
     }
 
