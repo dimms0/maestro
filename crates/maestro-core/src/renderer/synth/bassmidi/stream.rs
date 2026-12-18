@@ -191,7 +191,7 @@ impl BASSMIDIStream {
             (lib.bass.BASS_ChannelSetAttribute)(
                 stream,
                 BASS_ATTRIB_MIDI_CPU,
-                config.render_time_limit,
+                config.cpu_limit,
             );
             (lib.bass.BASS_ChannelSetAttribute)(
                 stream,

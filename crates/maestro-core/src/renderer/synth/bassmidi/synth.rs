@@ -112,7 +112,7 @@ impl SynthModule for BASSMIDISynth {
         // into the loaded soundfonts, everything else is a stream setting
         let fixed = |c: &BASSMIDIConfig| BASSMIDIConfig {
             voice_limit: 0,
-            render_time_limit: 0.0,
+            cpu_limit: 0.0,
             interpolation: Default::default(),
             disable_effects: false,
             fade_out_killing: false,

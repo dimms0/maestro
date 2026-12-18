@@ -82,7 +82,7 @@ impl RememberedSettings {
 impl Default for RememberedSettings {
     fn default() -> Self {
         Self {
-            nps_limit: 400_000,
+            nps_limit: 250_000,
             buffer_size: DEFAULT_BUFFER_SIZE,
             render_threads: 4,
             limiter: AudioLimiterConfig::default(),

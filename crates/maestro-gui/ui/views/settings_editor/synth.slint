@@ -527,7 +527,7 @@ component BassMidiPanel inherits SynthPanel {
             }
         }
 
-        Setting {
+        if !SettingsEditorState.current_config.has_converter_options: Setting {
             text: "Render Time Limit (%)";
             subtext: "How timely the stream is able to render data. When the limit is exceeded, BASSMIDI will begin killing voices, starting with the most quiet. This does not affect MIDI event decoding.";
 
@@ -535,10 +535,10 @@ component BassMidiPanel inherits SynthPanel {
                 width: 150px;
                 minimum: 0;
                 maximum: 100;
-                value: SettingsEditorState.current_config.synth.bass_render_time_limit;
+                value: SettingsEditorState.current_config.synth.bass_cpu_limit;
                 edited(v) => {
                     root.edit = SettingsEditorState.current_config.synth;
-                    root.edit.bass_render_time_limit = v;
+                    root.edit.bass_cpu_limit = v;
                     root.commit();
                 }
             }

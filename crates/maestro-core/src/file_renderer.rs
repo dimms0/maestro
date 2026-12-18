@@ -15,7 +15,7 @@ use crate::{
     event::{MaestroEvent, MaestroTimedEvent, MidiTranslator, sysex},
     renderer::{
         MaestroRenderer,
-        config::{EventProcessorConfig, PostProcessorConfig, RendererConfig},
+        config::{EventProcessorConfig, PostProcessorConfig, RendererConfig, SynthConfig},
     },
     soundfont::SoundFontList,
 };
@@ -75,7 +75,7 @@ pub struct MaestroFileRenderer {
 
 impl MaestroFileRenderer {
     pub fn new(
-        config: RendererConfig,
+        mut config: RendererConfig,
         audio_params: AudioParameters,
         soundfonts: SoundFontList,
         midi_path: impl Into<PathBuf>,
@@ -83,6 +83,11 @@ impl MaestroFileRenderer {
     ) -> Result<Self, FileRendererError> {
         let midi_path = midi_path.into();
         let output_dir = output_dir.into();
+
+        // render time limit disabled for offline rendering
+        if let SynthConfig::BASSMIDI(cfg) = &mut config.synth {
+            cfg.cpu_limit = 0.0;
+        }
 
         midi_path.file_name().ok_or(FileRendererError::InvalidFile(
             midi_path.to_string_lossy().to_string(),

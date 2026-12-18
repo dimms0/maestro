@@ -2,7 +2,7 @@
 #[serde(default)]
 pub struct BASSMIDIConfig {
     pub voice_limit: u32,
-    pub render_time_limit: f32,
+    pub cpu_limit: f32,
     pub interpolation: BASSMIDIInterpolation,
 
     pub multithreading: Option<BASSMIDIThreading>,
@@ -30,7 +30,7 @@ impl Default for BASSMIDIConfig {
             interpolation: Default::default(),
             multithreading: Default::default(),
             exclusive_keys: 0,
-            render_time_limit: 0.0,
+            cpu_limit: 75.0,
             voice_limit: 1024,
             sf_linear_attack_mod: false,
             sf_linear_decay_vol: false,

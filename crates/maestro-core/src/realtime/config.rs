@@ -43,7 +43,7 @@ impl Default for RealtimeConfig {
             render_buffer_ms: 20.0,
             auto_timestamp: true,
             skip_behind: true,
-            nps_limit: Some(100_000),
+            nps_limit: Some(250_000),
             audio_host: None,
             output_device: None,
             buffer_size: None,

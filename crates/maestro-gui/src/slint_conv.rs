@@ -283,7 +283,7 @@ pub fn synth_to_slint(synth: &SynthConfig, rem: &RememberedSettings) -> SlintSyn
         SynthConfig::BASSMIDI(c) => {
             out.kind = SynthKind::Bassmidi;
             out.bass_voice_limit = c.voice_limit as i32;
-            out.bass_render_time_limit = c.render_time_limit;
+            out.bass_cpu_limit = c.cpu_limit;
             out.bass_interpolation = i32::from(c.interpolation) + 1;
             threading_to_slint(c.multithreading, rem, &mut out);
             out.bass_disable_effects = c.disable_effects;
@@ -343,7 +343,7 @@ fn defaults_slint_synth(rem: &RememberedSettings) -> SlintSynthConfig {
         fluid_overflow_volume: f.overflow_volume as f32,
 
         bass_voice_limit: b.voice_limit as i32,
-        bass_render_time_limit: b.render_time_limit,
+        bass_cpu_limit: b.cpu_limit,
         bass_interpolation: i32::from(b.interpolation) + 1,
         bass_multithreading: false,
         bass_custom_thread_count: false,
@@ -534,7 +534,7 @@ pub fn slint_to_synth(sl: &SlintSynthConfig, rem: &mut RememberedSettings) -> Sy
         }),
         SynthKind::Bassmidi => SynthConfig::BASSMIDI(BASSMIDIConfig {
             voice_limit: sl.bass_voice_limit.max(1) as u32,
-            render_time_limit: sl.bass_render_time_limit,
+            cpu_limit: sl.bass_cpu_limit,
             interpolation: BASSMIDIInterpolation::try_from(sl.bass_interpolation - 1)
                 .unwrap_or_default(),
             multithreading: sl.bass_multithreading.then_some(rem.bass_threading),
