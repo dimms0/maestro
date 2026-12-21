@@ -206,7 +206,11 @@ impl RealtimeClock {
                 self.window_min.store(window_min, Ordering::Relaxed);
                 self.window_max.store(window_max, Ordering::Relaxed);
             } else {
-                offset += target - window_min;
+                // window_min wobbles with render time and callback phase; chasing it would
+                // jump the timeline every window, so only drift out of the band is corrected
+                if window_min < frames || window_min > target + frames {
+                    offset += target - window_min;
+                }
                 lookahead = (2 * (window_max - window_min) + target).max(floor);
                 self.max_lookahead.store(lookahead, Ordering::Relaxed);
                 self.clear_measurements();
