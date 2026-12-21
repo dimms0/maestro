@@ -11,6 +11,7 @@ use std::sync::Weak;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use crate::renderer::config::SynthConfig;
+use crate::renderer::config::bassmidi::BASSMIDISoundFontLoading;
 use crate::{
     error::RendererError,
     helpers::Arena,
@@ -232,11 +233,8 @@ impl SynthLibrary for BASSMIDILib {
             | f(config.sf_minfx, BASS_MIDI_FONT_MINFX, 0)
             | f(config.sf_nofx, BASS_MIDI_FONT_NOFX, 0)
             | f(config.sf_no_rampin, BASS_MIDI_FONT_NORAMPIN, 0)
-            | f(
-                config.sf_sb_limits,
-                BASS_MIDI_FONT_SBLIMITS,
-                BASS_MIDI_FONT_NOSBLIMITS,
-            );
+            | f(config.sf_loading == BASSMIDISoundFontLoading::Mmap, BASS_MIDI_FONT_MMAP, 0)
+            | f(config.sf_stereo, BASS_MIDI_FONT_STEREO, 0);
 
         let path = soundfont
             .path
@@ -249,17 +247,17 @@ impl SynthLibrary for BASSMIDILib {
         let new_handle =
             unsafe { (self.bassmidi.BASS_MIDI_FontInit)(path.as_ptr() as *const c_void, flags) };
 
-        if new_handle != 0 {
-            let load_status = unsafe { (self.bassmidi.BASS_MIDI_FontLoad)(new_handle, -1, -1) };
-            if load_status != 0 {
-                let newsf = BASS_MIDI_FONT {
-                    font: new_handle,
-                    preset: soundfont.preset as i32,
-                    bank: soundfont.bank as i32,
-                };
+        if new_handle != 0
+            && (config.sf_loading == BASSMIDISoundFontLoading::OnDemand
+                || unsafe { (self.bassmidi.BASS_MIDI_FontLoad)(new_handle, -1, -1) } != 0)
+        {
+            let newsf = BASS_MIDI_FONT {
+                font: new_handle,
+                preset: soundfont.preset as i32,
+                bank: soundfont.bank as i32,
+            };
 
-                return Ok(self.soundfonts.write().unwrap().insert(newsf));
-            }
+            return Ok(self.soundfonts.write().unwrap().insert(newsf));
         }
 
         let code = unsafe { (self.bass.BASS_ErrorGetCode)() };

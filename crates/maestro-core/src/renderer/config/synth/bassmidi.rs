@@ -15,9 +15,10 @@ pub struct BASSMIDIConfig {
     pub sf_linear_attack_mod: bool,
     pub sf_linear_decay_vol: bool,
     pub sf_minfx: bool,
+    pub sf_loading: BASSMIDISoundFontLoading,
     pub sf_nofx: bool,
     pub sf_no_rampin: bool,
-    pub sf_sb_limits: bool,
+    pub sf_stereo: bool,
     pub sf_xg_drums: bool,
 }
 
@@ -35,8 +36,9 @@ impl Default for BASSMIDIConfig {
             sf_linear_attack_mod: false,
             sf_linear_decay_vol: false,
             sf_minfx: false,
+            sf_loading: Default::default(),
             sf_no_rampin: false,
-            sf_sb_limits: false,
+            sf_stereo: false,
             sf_nofx: false,
             sf_xg_drums: false,
         }
@@ -83,4 +85,12 @@ impl From<BASSMIDIInterpolation> for i32 {
     fn from(value: BASSMIDIInterpolation) -> Self {
         value as i32
     }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, serde::Deserialize, serde::Serialize)]
+pub enum BASSMIDISoundFontLoading {
+    #[default]
+    Full,
+    Mmap,
+    OnDemand,
 }

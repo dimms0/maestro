@@ -477,16 +477,17 @@ component FluidSynthPanel inherits SynthPanel {
 component BassMidiPanel inherits SynthPanel {
     in property <bool> show_advanced: false;
 
-    // Keeps the SoundFont group on screen when any of its flags is set, so a
+    // Keeps the SoundFont group on screen when any of its options is set, so a
     // setting that is actually in effect is never hidden behind the advanced
-    // toggle. All seven default to false.
+    // toggle. All default to false.
     property <bool> sf_options_set:
         SettingsEditorState.current_config.synth.bass_sf_linear_attack_mod
         || SettingsEditorState.current_config.synth.bass_sf_linear_decay_vol
         || SettingsEditorState.current_config.synth.bass_sf_minfx
+        || SettingsEditorState.current_config.synth.bass_sf_loading != 0
         || SettingsEditorState.current_config.synth.bass_sf_nofx
         || SettingsEditorState.current_config.synth.bass_sf_no_rampin
-        || SettingsEditorState.current_config.synth.bass_sf_sb_limits
+        || SettingsEditorState.current_config.synth.bass_sf_stereo
         || SettingsEditorState.current_config.synth.bass_sf_xg_drums;
 
     edit: SettingsEditorState.current_config.synth;
@@ -653,6 +654,36 @@ component BassMidiPanel inherits SynthPanel {
         title: "SoundFont Options";
 
         Setting {
+            text: "SoundFont Loading";
+            subtext: "Full load reads all samples into memory up front. Memory-mapped maps SF2 files instead; SFZ files, files too large to map are loaded normally. On demand loads samples as they are needed.";
+
+            MaestroComboBox {
+                width: 150px;
+                model: ["Full Load", "Memory-Mapped", "On Demand"];
+                current_index: SettingsEditorState.current_config.synth.bass_sf_loading;
+                selected(v, i) => {
+                    root.edit = SettingsEditorState.current_config.synth;
+                    root.edit.bass_sf_loading = i;
+                    root.commit();
+                }
+            }
+        }
+
+        Setting {
+            text: "Apply balance control to stereo SF2 samples";
+            subtext: "Detects stereo SF2 samples (mono pairs panned fully left and right) and applies MIDI CC10 to them as a balance control. CC10 is always a balance control with stereo SFZ samples.";
+
+            MaestroSwitch {
+                checked: SettingsEditorState.current_config.synth.bass_sf_stereo;
+                toggled(v) => {
+                    root.edit = SettingsEditorState.current_config.synth;
+                    root.edit.bass_sf_stereo = v;
+                    root.commit();
+                }
+            }
+        }
+
+        Setting {
             text: "Use a linear attack phase in SF2 modulation (pitch/filter) envelopes";
             subtext: "Otherwise a convex curve is used. The attack phase is always linear in SFZ envelopes.";
 
@@ -716,20 +747,6 @@ component BassMidiPanel inherits SynthPanel {
                 toggled(v) => {
                     root.edit = SettingsEditorState.current_config.synth;
                     root.edit.bass_sf_no_rampin = v;
-                    root.commit();
-                }
-            }
-        }
-
-        Setting {
-            text: "Emulate Creative / SoundBlaster hardware filter and SF2 generator limits";
-            subtext: "This flag only applies to SF2 files. If disabled, the emulation will be determined by how the file was created, with it being enabled if the file's \"ISFT\" chunk contains \"SFEDT\" or \"E-mu Systems SoundFont Designer\".";
-
-            MaestroSwitch {
-                checked: SettingsEditorState.current_config.synth.bass_sf_sb_limits;
-                toggled(v) => {
-                    root.edit = SettingsEditorState.current_config.synth;
-                    root.edit.bass_sf_sb_limits = v;
                     root.commit();
                 }
             }

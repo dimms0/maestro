@@ -102,9 +102,10 @@ export struct SlintSynthConfig {
     bass_sf_linear_attack_mod: bool,
     bass_sf_linear_decay_vol: bool,
     bass_sf_minfx: bool,
+    bass_sf_loading: int, // 0 Full, 1 Mmap, 2 OnDemand (UI index)
     bass_sf_nofx: bool,
     bass_sf_no_rampin: bool,
-    bass_sf_sb_limits: bool,
+    bass_sf_stereo: bool,
     bass_sf_xg_drums: bool,
 
     // --- SuperVirtualMIDISynth ---

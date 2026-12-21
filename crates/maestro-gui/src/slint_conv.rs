@@ -4,7 +4,10 @@ use maestro_core::{
     file_renderer::{BITRATES_KBPS, DEFAULT_BITRATE_KBPS, OutputFormat, WavBitDepth},
     renderer::config::{
         EqualizerConfig, EventProcessorConfig, PostProcessorConfig, ReverbConfig, SynthConfig,
-        bassmidi::{BASSMIDIConfig, BASSMIDIInterpolation, BASSMIDIThreading},
+        bassmidi::{
+            BASSMIDIConfig, BASSMIDIInterpolation, BASSMIDISoundFontLoading,
+            BASSMIDIThreading,
+        },
         fluidsynth::{
             FluidSynthBankSelect, FluidSynthConfig, FluidSynthInterpolation,
             FluidSynthPortamentoTime, FluidSynthReverbEngine,
@@ -292,9 +295,10 @@ pub fn synth_to_slint(synth: &SynthConfig, rem: &RememberedSettings) -> SlintSyn
             out.bass_sf_linear_attack_mod = c.sf_linear_attack_mod;
             out.bass_sf_linear_decay_vol = c.sf_linear_decay_vol;
             out.bass_sf_minfx = c.sf_minfx;
+            out.bass_sf_loading = c.sf_loading as i32;
             out.bass_sf_nofx = c.sf_nofx;
             out.bass_sf_no_rampin = c.sf_no_rampin;
-            out.bass_sf_sb_limits = c.sf_sb_limits;
+            out.bass_sf_stereo = c.sf_stereo;
             out.bass_sf_xg_drums = c.sf_xg_drums;
         }
         SynthConfig::SVMS(c) => {
@@ -354,9 +358,10 @@ fn defaults_slint_synth(rem: &RememberedSettings) -> SlintSynthConfig {
         bass_sf_linear_attack_mod: b.sf_linear_attack_mod,
         bass_sf_linear_decay_vol: b.sf_linear_decay_vol,
         bass_sf_minfx: b.sf_minfx,
+        bass_sf_loading: b.sf_loading as i32,
         bass_sf_nofx: b.sf_nofx,
         bass_sf_no_rampin: b.sf_no_rampin,
-        bass_sf_sb_limits: b.sf_sb_limits,
+        bass_sf_stereo: b.sf_stereo,
         bass_sf_xg_drums: b.sf_xg_drums,
 
         ..Default::default()
@@ -542,9 +547,14 @@ pub fn slint_to_synth(sl: &SlintSynthConfig, rem: &mut RememberedSettings) -> Sy
             sf_linear_attack_mod: sl.bass_sf_linear_attack_mod,
             sf_linear_decay_vol: sl.bass_sf_linear_decay_vol,
             sf_minfx: sl.bass_sf_minfx,
+            sf_loading: match sl.bass_sf_loading {
+                1 => BASSMIDISoundFontLoading::Mmap,
+                2 => BASSMIDISoundFontLoading::OnDemand,
+                _ => BASSMIDISoundFontLoading::Full,
+            },
             sf_nofx: sl.bass_sf_nofx,
             sf_no_rampin: sl.bass_sf_no_rampin,
-            sf_sb_limits: sl.bass_sf_sb_limits,
+            sf_stereo: sl.bass_sf_stereo,
             sf_xg_drums: sl.bass_sf_xg_drums,
         }),
         SynthKind::Svms => SynthConfig::SVMS(
