@@ -47,15 +47,11 @@ impl Default for BASSMIDIConfig {
 #[serde(default)]
 pub struct BASSMIDIThreading {
     pub thread_count: u8,
-    pub divide_channels: bool,
 }
 
 impl Default for BASSMIDIThreading {
     fn default() -> Self {
-        Self {
-            thread_count: 4,
-            divide_channels: false,
-        }
+        Self { thread_count: 4 }
     }
 }
 

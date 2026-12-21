@@ -201,16 +201,9 @@ impl BASSMIDIStream {
         }
     }
 
-    pub fn set_drum_channel(&mut self, channel: u8, is_percussion: bool) {
-        let b = if is_percussion { 1 } else { 0 };
-
+    pub fn set_voice_limit(&mut self, limit: u32) {
         unsafe {
-            (self.lib.bassmidi.BASS_MIDI_StreamEvent)(
-                self.stream,
-                channel as u32,
-                MIDI_EVENT_DEFDRUMS,
-                b,
-            );
+            (self.lib.bass.BASS_ChannelSetAttribute)(self.stream, BASS_ATTRIB_MIDI_VOICES, limit as f32);
         }
     }
 }

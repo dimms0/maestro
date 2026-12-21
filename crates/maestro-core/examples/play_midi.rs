@@ -44,10 +44,7 @@ fn main() {
         renderer: RendererConfig {
             synth: SynthConfig::BASSMIDI(BASSMIDIConfig {
                 voice_limit: 3000,
-                multithreading: Some(BASSMIDIThreading {
-                    thread_count: 0,
-                    divide_channels: false,
-                }),
+                multithreading: Some(BASSMIDIThreading { thread_count: 0 }),
                 ..Default::default()
             }),
             ..Default::default()

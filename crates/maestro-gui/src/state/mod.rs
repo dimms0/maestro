@@ -88,10 +88,7 @@ impl Default for RememberedSettings {
             limiter: AudioLimiterConfig::default(),
             equalizer: EqualizerConfig::default(),
             reverb: ReverbConfig::default(),
-            bass_threading: BASSMIDIThreading {
-                thread_count: 0,
-                divide_channels: false,
-            },
+            bass_threading: BASSMIDIThreading { thread_count: 0 },
             bass_thread_count: 4,
             fixed_velocity: 127,
             idle_timeout_minutes: 10,

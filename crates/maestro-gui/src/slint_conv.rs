@@ -183,7 +183,6 @@ fn threading_to_slint(
         0 => rem.bass_thread_count,
         count => count,
     });
-    out.bass_divide_channels = block.divide_channels;
 }
 
 struct SynthEntry {
@@ -348,7 +347,6 @@ fn defaults_slint_synth(rem: &RememberedSettings) -> SlintSynthConfig {
         bass_multithreading: false,
         bass_custom_thread_count: false,
         bass_thread_count: 0,
-        bass_divide_channels: false,
         bass_disable_effects: b.disable_effects,
         bass_fade_out_killing: b.fade_out_killing,
         bass_note_off1: b.note_off1,
@@ -502,7 +500,6 @@ pub fn slint_to_synth(sl: &SlintSynthConfig, rem: &mut RememberedSettings) -> Sy
             // 0 asks BASSMIDI to size the pool itself.
             false => 0,
         },
-        divide_channels: sl.bass_divide_channels,
     };
 
     let synth = match sl.kind {

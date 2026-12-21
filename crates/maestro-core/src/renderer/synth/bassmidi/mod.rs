@@ -1,6 +1,7 @@
 #[allow(dead_code)]
 mod consts;
 pub(super) mod library;
+mod mt_routing;
 mod stream;
 mod synth;
 

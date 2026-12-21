@@ -623,7 +623,7 @@ component BassMidiPanel inherits SynthPanel {
         Setting {
             text: "Custom Instance Count";
             has-switch: true;
-            subtext: "Each port is split into this many BASSMIDI instances. The render threads grow to at least this count. When disabled, two instances per CPU thread are used, or one per thread if they are divided between channels.";
+            subtext: "Each port is split into this many BASSMIDI instances. The render threads grow to at least this count. When disabled, two instances per CPU thread are used.";
             enabled: SettingsEditorState.current_config.synth.bass_multithreading;
             checked: SettingsEditorState.current_config.synth.bass_custom_thread_count;
 
@@ -643,21 +643,6 @@ component BassMidiPanel inherits SynthPanel {
                 edited(v) => {
                     root.edit = SettingsEditorState.current_config.synth;
                     root.edit.bass_thread_count = v;
-                    root.commit();
-                }
-            }
-        }
-
-        Setting {
-            text: "Divide Instances Between Channels";
-            subtext: "If enabled, Maestro will assign an equal number of instances to each of the 16 MIDI channels. This will provide complete separation of the channels for each instance. It may improve performance for MIDIs with a lot of control events (CC, pitch etc.) but will conceptually decrease the voice cap of each channel.";
-
-            MaestroSwitch {
-                enabled: SettingsEditorState.current_config.synth.bass_multithreading;
-                checked: SettingsEditorState.current_config.synth.bass_divide_channels;
-                toggled(v) => {
-                    root.edit = SettingsEditorState.current_config.synth;
-                    root.edit.bass_divide_channels = v;
                     root.commit();
                 }
             }

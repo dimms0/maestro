@@ -17,7 +17,7 @@ use crate::{
         config::bassmidi::BASSMIDIConfig,
         synth::{
             SynthModule,
-            bassmidi::{BASSMIDILib, BASSMIDIStream},
+            bassmidi::{BASSMIDILib, BASSMIDIStream, mt_routing::Router},
         },
     },
 };
@@ -26,13 +26,13 @@ struct Instance {
     stream: BASSMIDIStream,
     buffer: Vec<f32>,
     cost: Duration,
+    voice_limit: u32,
 }
 
 pub(crate) struct BASSMIDISynth {
     instances: Box<[Instance]>,
+    router: Router,
 
-    divisor: usize,
-    kbdiv: usize,
     parallel: bool,
     config: BASSMIDIConfig,
 }
@@ -46,30 +46,46 @@ impl BASSMIDISynth {
         let mut instances = Vec::new();
 
         let threads = parallel_threads(config);
-        let (count, kbdiv) = layout(config, threads);
+        let count = instance_count(config, threads);
 
-        for i in 0..count {
-            let stream_config = split_voices(config, i, count);
-            let mut stream = BASSMIDIStream::initialize(lib.clone(), &stream_config, audio_params)?;
-
-            if kbdiv > 0 && i / kbdiv == 9 {
-                stream.set_drum_channel(9, true);
-            }
-
+        for _ in 0..count {
             instances.push(Instance {
-                stream,
+                stream: BASSMIDIStream::initialize(lib.clone(), config, audio_params)?,
                 buffer: Vec::new(),
                 cost: Duration::ZERO,
+                voice_limit: config.voice_limit,
             });
         }
 
-        Ok(Self {
+        let mut synth = Self {
+            router: Router::new(count),
             instances: instances.into_boxed_slice(),
-            divisor: if kbdiv == 0 { count } else { kbdiv },
-            kbdiv,
             parallel: threads > 1,
             config: *config,
-        })
+        };
+        synth.rebalance_voices();
+
+        Ok(synth)
+    }
+
+    fn rebalance_voices(&mut self) {
+        let count = self.instances.len() as u64;
+        let active = self
+            .instances
+            .iter()
+            .map(|i| i.stream.voice_count())
+            .sum::<u64>();
+        let headroom = (self.config.voice_limit as u64).saturating_sub(active);
+        let (spare, rest) = (headroom / count, headroom % count);
+
+        for (idx, i) in self.instances.iter_mut().enumerate() {
+            let extra = u64::from((idx as u64) < rest);
+            let limit = (i.stream.voice_count() + spare + extra).clamp(1, u32::MAX as u64) as u32;
+            if limit != i.voice_limit {
+                i.stream.set_voice_limit(limit);
+                i.voice_limit = limit;
+            }
+        }
     }
 }
 
@@ -83,24 +99,11 @@ pub(crate) fn parallel_threads(config: &BASSMIDIConfig) -> usize {
     }
 }
 
-fn layout(config: &BASSMIDIConfig, threads: usize) -> (usize, usize) {
+fn instance_count(config: &BASSMIDIConfig, threads: usize) -> usize {
     match config.multithreading {
-        Some(mt) if mt.divide_channels && threads >= 16 => (threads / 16 * 16, threads / 16),
         // spare instances even out the load between the threads
-        Some(mt) if mt.thread_count == 0 && threads > 1 => ((threads * 2).min(128), 0),
-        _ => (threads.max(1), 0),
-    }
-}
-
-fn split_voices(config: &BASSMIDIConfig, index: usize, instances: usize) -> BASSMIDIConfig {
-    let instances = instances as u32;
-    let index = index as u32;
-    let base = config.voice_limit / instances;
-    let extra = u32::from(index < config.voice_limit % instances);
-
-    BASSMIDIConfig {
-        voice_limit: (base + extra).max(1),
-        ..*config
+        Some(mt) if mt.thread_count == 0 && threads > 1 => (threads * 2).min(128),
+        _ => threads.max(1),
     }
 }
 
@@ -124,13 +127,12 @@ impl SynthModule for BASSMIDISynth {
             return false;
         }
 
-        let count = self.instances.len();
-        for (i, instance) in self.instances.iter_mut().enumerate() {
-            instance
-                .stream
-                .reload_config(&split_voices(config, i, count));
+        for instance in &mut self.instances {
+            instance.stream.reload_config(config);
+            instance.voice_limit = config.voice_limit;
         }
         self.config = *config;
+        self.rebalance_voices();
         true
     }
 
@@ -143,31 +145,40 @@ impl SynthModule for BASSMIDISynth {
     }
 
     fn reset(&mut self) {
+        self.router.clear();
         for instance in &mut self.instances {
             instance.stream.reset();
         }
     }
 
     fn process_event(&mut self, event: MaestroTimedEvent) {
+        if !self.parallel {
+            return self.instances[0].stream.process_event(event);
+        }
+
         match event.event {
-            MaestroEvent::NoteOn { channel, key, .. } | MaestroEvent::NoteOff { channel, key } => {
-                let idx = channel as usize * self.kbdiv + key as usize % self.divisor;
+            MaestroEvent::NoteOn { channel, key, .. } => {
+                let idx = self.router.note_on(channel, key);
                 self.instances[idx].stream.process_event(event);
             }
-
-            MaestroEvent::ControlChange { channel, .. }
-            | MaestroEvent::PitchBendChange { channel, .. }
-            | MaestroEvent::ProgramChange { channel, .. }
-            | MaestroEvent::ChannelAftertouch { channel, .. }
-            | MaestroEvent::PolyphonicAftertouch { channel, .. } => {
-                for i in 0..self.divisor {
-                    let idx = channel as usize * self.kbdiv + i;
+            MaestroEvent::NoteOff { channel, key } => {
+                if let Some(idx) = self.router.note_off(channel, key, self.config.note_off1) {
                     self.instances[idx].stream.process_event(event);
                 }
             }
             _ => {
-                if let MaestroEvent::SystemExclusive { id } = event.event {
-                    sysex::retain(id, self.instances.len() - 1);
+                match event.event {
+                    MaestroEvent::SystemExclusive { id } => {
+                        sysex::with(id, |data| self.router.system_exclusive(data));
+                        sysex::retain(id, self.instances.len() - 1)
+                    }
+                    MaestroEvent::SystemReset => self.router.clear(),
+                    MaestroEvent::ControlChange {
+                        channel,
+                        param,
+                        val,
+                    } => self.router.control_change(channel, param, val),
+                    _ => {}
                 }
 
                 for instance in &mut self.instances {
@@ -199,6 +210,9 @@ impl SynthModule for BASSMIDISynth {
             for instance in &self.instances {
                 sum_buffer(&instance.buffer, buffer);
             }
+
+            self.router.plan(self.instances.iter().map(|i| i.cost));
+            self.rebalance_voices();
         } else {
             self.instances[0].stream.read_audio(buffer);
         }
