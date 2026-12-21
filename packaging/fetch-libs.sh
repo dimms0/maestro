@@ -192,7 +192,7 @@ fetch_linux() {
     tree=$(unpack bassmidi24-linux.zip "$BASS_BASE_URL/bassmidi24-linux.zip")
     place "$tree" "libs/$arch/libbassmidi.so" "$dest/libbassmidi.so"
     place_licenses "$tree" "$dest"
-    overlay_beta bassmidi-linux.zip "libs/$arch/libbassmidi.so" "$dest/libbassmidi.so"
+    overlay_beta bassmidi-linux.zip "$arch/libbassmidi.so" "$dest/libbassmidi.so"
 
     tree=$(unpack bassflac24-linux.zip "$BASS_BASE_URL/bassflac24-linux.zip")
     place "$tree" "libs/$arch/libbassflac.so" "$dest/libbassflac.so"
