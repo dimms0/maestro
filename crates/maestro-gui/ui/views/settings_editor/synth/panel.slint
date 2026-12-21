@@ -1,0 +1,19 @@
+import { SettingsEditorState } from "../../../globals.slint";
+import { SlintSynthConfig } from "../../../structs.slint";
+
+// Base for the per-synth panels: gives each one the scratch copy it edits and a
+// single `commit()` so no panel repeats the update plumbing.
+//
+// The scratch is refreshed from the authoritative config on every commit, so an
+// external change (Discard, switching component) can never be undone by a later
+// edit re-sending stale values.
+export component SynthPanel inherits VerticalLayout {
+    in-out property <SlintSynthConfig> edit;
+    spacing: 12px;
+
+    public function commit() {
+        SettingsEditorState.update_synth(root.edit);
+    }
+
+    @children
+}

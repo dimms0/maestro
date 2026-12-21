@@ -114,7 +114,7 @@ pub fn bitrate_labels() -> ModelRc<slint::SharedString> {
 // only the UI needs a number for them — unlike the interpolation method, whose
 // numbering FluidSynth itself defines.
 
-/// keep in sync with `views/settings_editor/synth.slint`
+/// keep in sync with `views/settings_editor/synth/fluidsynth.slint`
 pub fn bank_select_to_index(sel: FluidSynthBankSelect) -> i32 {
     match sel {
         FluidSynthBankSelect::GS => 0,
@@ -135,7 +135,7 @@ pub fn bank_select_from_index(idx: i32) -> FluidSynthBankSelect {
     }
 }
 
-/// keep in sync with `views/settings_editor/synth.slint`
+/// keep in sync with `views/settings_editor/synth/fluidsynth.slint`
 pub fn portamento_time_to_index(time: FluidSynthPortamentoTime) -> i32 {
     match time {
         FluidSynthPortamentoTime::Auto => 0,
@@ -152,7 +152,7 @@ pub fn portamento_time_from_index(idx: i32) -> FluidSynthPortamentoTime {
     }
 }
 
-/// keep in sync with `views/settings_editor/synth.slint`
+/// keep in sync with `views/settings_editor/synth/fluidsynth.slint`
 pub fn reverb_engine_to_index(engine: FluidSynthReverbEngine) -> i32 {
     match engine {
         FluidSynthReverbEngine::Freeverb => 0,
