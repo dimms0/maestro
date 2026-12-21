@@ -11,19 +11,6 @@ import { SynthPanel } from "panel.slint";
 export component BassMidiPanel inherits SynthPanel {
     in property <bool> show_advanced: false;
 
-    // Keeps the SoundFont group on screen when any of its options is set, so a
-    // setting that is actually in effect is never hidden behind the advanced
-    // toggle. All default to false.
-    property <bool> sf_options_set:
-        SettingsEditorState.current_config.synth.bass_sf_linear_attack_mod
-        || SettingsEditorState.current_config.synth.bass_sf_linear_decay_vol
-        || SettingsEditorState.current_config.synth.bass_sf_minfx
-        || SettingsEditorState.current_config.synth.bass_sf_loading != 0
-        || SettingsEditorState.current_config.synth.bass_sf_nofx
-        || SettingsEditorState.current_config.synth.bass_sf_no_rampin
-        || SettingsEditorState.current_config.synth.bass_sf_stereo
-        || SettingsEditorState.current_config.synth.bass_sf_xg_drums;
-
     edit: SettingsEditorState.current_config.synth;
 
     SectionCard {
@@ -138,7 +125,7 @@ export component BassMidiPanel inherits SynthPanel {
         }
     }
 
-    if (root.show_advanced || SettingsEditorState.current_config.synth.bass_multithreading): SectionCard {
+    SectionCard {
         title: "Multi-Threading";
 
         Setting {
@@ -155,7 +142,7 @@ export component BassMidiPanel inherits SynthPanel {
             }
         }
 
-        Setting {
+        if (root.show_advanced || SettingsEditorState.current_config.synth.bass_custom_thread_count): Setting {
             text: "Custom Instance Count";
             has-switch: true;
             subtext: "Each port is split into this many BASSMIDI instances. The render threads grow to at least this count. When disabled, two instances per CPU thread are used.";
@@ -184,11 +171,11 @@ export component BassMidiPanel inherits SynthPanel {
         }
     }
 
-    if (root.show_advanced || root.sf_options_set): SectionCard {
+    SectionCard {
         title: "SoundFont Options";
 
-        Setting {
-            text: "SoundFont Loading";
+        if (root.show_advanced): Setting {
+            text: "SoundFont Memory Loading";
             subtext: "Full load reads all samples into memory up front. Memory-mapped maps SF2 files instead; SFZ files, files too large to map are loaded normally. On demand loads samples as they are needed.";
 
             MaestroComboBox {
