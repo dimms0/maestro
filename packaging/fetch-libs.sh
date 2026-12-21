@@ -103,7 +103,8 @@ unpack() {
     zip="$WORK/$name"
     tree="$WORK/${name%.zip}"
     if [ ! -f "$zip" ]; then
-        download "$url" "$zip" || return 1
+        # wget leaves an empty file behind on a 404.
+        download "$url" "$zip" || { rm -f "$zip"; return 1; }
     fi
     if [ ! -d "$tree" ]; then
         extract_to "$zip" "$tree" || return 1
@@ -123,6 +124,21 @@ place() {
     cp "$1/$2" "$3"
     chmod 0755 "$3"
     echo "  installed $(basename "$3")"
+}
+
+# overlay_beta <archive-name> <path-inside-tree> <destination-file>
+# BASSMIDI betas are only online while one is out. Call this after placing the
+# stable build, which stays if there is no beta for this platform/arch.
+overlay_beta() {
+    local tree
+    if ! tree=$(unpack "$1" "${BASS_BASE_URL%/files}/stuff/$1"); then
+        echo "  no BASSMIDI beta available; keeping the stable build" >&2
+    elif [ ! -f "$tree/$2" ]; then
+        echo "  warning: $1 has no $2; keeping the stable build" >&2
+    else
+        echo "  using the BASSMIDI beta"
+        place "$tree" "$2" "$3"
+    fi
 }
 
 # Keeps the license text that ships inside each archive next to the library
@@ -176,6 +192,7 @@ fetch_linux() {
     tree=$(unpack bassmidi24-linux.zip "$BASS_BASE_URL/bassmidi24-linux.zip")
     place "$tree" "libs/$arch/libbassmidi.so" "$dest/libbassmidi.so"
     place_licenses "$tree" "$dest"
+    overlay_beta bassmidi-linux.zip "libs/$arch/libbassmidi.so" "$dest/libbassmidi.so"
 
     tree=$(unpack bassflac24-linux.zip "$BASS_BASE_URL/bassflac24-linux.zip")
     place "$tree" "libs/$arch/libbassflac.so" "$dest/libbassflac.so"
@@ -193,6 +210,7 @@ fetch_macos() {
     tree=$(unpack bassmidi24-osx.zip "$BASS_BASE_URL/bassmidi24-osx.zip")
     place "$tree" "libbassmidi.dylib" "$dest/libbassmidi.dylib"
     place_licenses "$tree" "$dest"
+    overlay_beta bassmidi-osx.zip "libbassmidi.dylib" "$dest/libbassmidi.dylib"
 
     tree=$(unpack bassflac24-osx.zip "$BASS_BASE_URL/bassflac24-osx.zip")
     place "$tree" "libbassflac.dylib" "$dest/libbassflac.dylib"
@@ -229,6 +247,7 @@ fetch_windows_bass() {
     tree=$(unpack bassmidi24.zip "$BASS_BASE_URL/bassmidi24.zip")
     place "$tree" "${sub}bassmidi.dll" "$dest/bassmidi.dll"
     place_licenses "$tree" "$dest"
+    overlay_beta bassmidi.zip "${sub}bassmidi.dll" "$dest/bassmidi.dll"
 
     tree=$(unpack bassflac24.zip "$BASS_BASE_URL/bassflac24.zip")
     place "$tree" "${sub}bassflac.dll" "$dest/bassflac.dll"
